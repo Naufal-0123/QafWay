@@ -5,9 +5,11 @@ import "net/http"
 func NewRouter(q *QuranHandler, hj *HijriHandler, pr *PrayerHandler, dh *DoaHandler, fh *FastingHandler, tj *TajwidHandler, px *ProxyHandler) http.Handler {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
+	health := func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
+	}
+	mux.HandleFunc("GET /api/v1/health", health)
+	mux.HandleFunc("GET /health", health)
 
 	mux.HandleFunc("GET /api/v1/surahs", q.List)
 	mux.HandleFunc("GET /api/v1/surahs/{nomor}", q.Detail)
