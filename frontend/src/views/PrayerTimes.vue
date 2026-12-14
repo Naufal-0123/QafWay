@@ -6,14 +6,9 @@ import { getProvinces, getCities, getPrayerMonth } from '../api/prayer'
 import { useDialog } from '../composables/useDialog'
 import { readJSON, writeJSON } from '../utils/storage'
 import { findNextPrayer, findJustStarted } from '../utils/prayer'
+import PrayerReminderToggle from '../components/PrayerReminderToggle.vue'
 import { getPosition, reverseGeocode, findProvince, findCity } from '../api/geo'
-import {
-  reminder,
-  permission,
-  supported as notifSupported,
-  setEnabled,
-  saveScheduleCache,
-} from '../composables/usePrayerReminder'
+import { saveScheduleCache } from '../composables/usePrayerReminder'
 
 const STORAGE_KEY = 'qafway:prayer-location'
 
@@ -238,22 +233,6 @@ async function useMyLocation() {
 
 /* ---------- Pengingat ---------- */
 
-const toggleReminder = () => setEnabled(!reminder.enabled)
-
-const reminderHint = computed(() => {
-  if (!notifSupported) return 'Browser ini belum mendukung notifikasi.'
-
-  if (permission.value === 'denied') {
-    return 'Notifikasi diblokir. Izinkan lewat pengaturan situs di browser.'
-  }
-
-  if (reminder.enabled) {
-    return 'Aktif untuk Subuh, Dzuhur, Ashar, Maghrib, dan Isya.'
-  }
-
-  return 'Dapatkan notifikasi saat waktu sholat tiba.'
-})
-
 /* ---------- Perhitungan waktu ---------- */
 
 function addDays(date, n) {
@@ -374,7 +353,7 @@ function isTodayRow(d) {
       class="prayer-modal-overlay"
     >
       <div class="prayer-modal-card" role="dialog" aria-modal="true" :aria-label="`Waktu ${activePopup.label}`">
-        <div class="modal-icon">🕌</div>
+        <div class="modal-icon"><Icon name="bell" /></div>
 
         <span class="modal-badge">Waktu Sholat Tiba</span>
 
@@ -403,7 +382,7 @@ function isTodayRow(d) {
         :disabled="locating"
         @click="useMyLocation"
       >
-        <span aria-hidden="true">📍</span>
+        <Icon name="locate" />
         {{ locating ? 'Mencari lokasi…' : 'Gunakan lokasi saya' }}
       </button>
 
@@ -490,7 +469,7 @@ function isTodayRow(d) {
         </strong>
 
         <span class="countdown">
-          {{ countdown }}
+          dalam {{ countdown }}
         </span>
       </section>
 
@@ -513,54 +492,7 @@ function isTodayRow(d) {
         </li>
       </ul>
 
-      <section class="card reminder">
-        <div class="reminder-row">
-          <div>
-            <strong>Pengingat sholat</strong>
-            <br />
-
-            <small class="muted">
-              {{ reminderHint }}
-            </small>
-          </div>
-
-          <button
-            class="switch"
-            role="switch"
-            :aria-checked="reminder.enabled"
-            aria-label="Pengingat sholat"
-            :disabled="!notifSupported || permission === 'denied'"
-            @click="toggleReminder"
-          >
-            <span></span>
-          </button>
-        </div>
-
-        <div
-          v-if="reminder.enabled"
-          class="reminder-opts"
-        >
-          <label>
-            Ingatkan
-
-            <select v-model.number="reminder.lead">
-              <option :value="0">Tepat waktu</option>
-              <option :value="5">5 menit sebelum</option>
-              <option :value="10">10 menit sebelum</option>
-              <option :value="15">15 menit sebelum</option>
-            </select>
-          </label>
-        </div>
-
-        <p
-          v-if="reminder.enabled"
-          class="muted reminder-note"
-        >
-          Pengingat berjalan selama QafWay terbuka (tab atau aplikasi
-          terpasang). Jika aplikasi ditutup sepenuhnya oleh perangkat,
-          notifikasi bisa tidak muncul.
-        </p>
-      </section>
+      <PrayerReminderToggle />
 
       <!-- Tombol Jadwal Sebulan -->
       <details class="month">
@@ -857,37 +789,15 @@ tr.row_today td {
 }
 
 /* Pengingat */
-.reminder {
-  margin: 1rem 0;
-}
 
-.reminder-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
 
-.reminder-opts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .6rem;
-  margin-top: .8rem;
-}
 
-.reminder-opts label {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  font-size: .9rem;
-  color: var(--muted);
-}
 
-.reminder-note {
-  font-size: .8rem;
-  margin: .8rem 0 0;
-}
+
+
+
+
+
 
 /* ==============================
    MODAL POPUP REALTIME SHOLAT
@@ -927,8 +837,12 @@ tr.row_today td {
 }
 
 .modal-icon {
-  font-size: 3rem;
   margin-bottom: -0.2rem;
+}
+.modal-icon .icon {
+  width: 2.8rem;
+  height: 2.8rem;
+  color: var(--primary);
 }
 
 .modal-badge {
