@@ -86,7 +86,7 @@ npm install
 npm run dev
 
 
-Aplikasi dapat diakses melalui browser di alamat http://localhost:5173.
+Aplikasi dapat diakses melalui browser di alamat https://qafway.netlify.app.
 
 Untuk produksi, atur `VITE_API_BASE_URL` (alamat backend) saat build frontend dan `CORS_ORIGIN` (alamat frontend) pada backend. Lokasi pengguna untuk arah kiblat dihitung di perangkat dan tidak dikirim ke server.
 
