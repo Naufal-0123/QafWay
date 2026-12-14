@@ -1,0 +1,28 @@
+# Letakkan berkas ini di akar repositori (sejajar dengan folder frontend dan backend).
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"          # relatif terhadap base, jadi hasilnya frontend/dist
+
+[build.environment]
+  NODE_VERSION = "22"       # Vite 7 membutuhkan Node 20.19+ atau 22.12+
+
+# Aplikasi satu halaman (SPA): semua alamat yang bukan berkas dialihkan ke index.html,
+# supaya membuka langsung /surah/2 atau /jadwal-sholat tidak menghasilkan 404.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Service worker harus selalu dicek ulang agar pembaruan sampai ke pengguna.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+# Berkas hasil build (nama berisi hash) aman disimpan lama.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

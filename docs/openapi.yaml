@@ -318,10 +318,30 @@ paths:
           "200": { $ref: "#/components/responses/Ok" },
           "404": { $ref: "#/components/responses/NotFound" },
         }
-  /qibla:
+  # Arah kiblat dihitung di perangkat (frontend/src/utils/qibla.js), tidak lagi lewat server.
+
+  # ---------- Proxy sumber pihak ketiga ----------
+  /hadits/arbain:
     get:
-      tags: [Prayer]
-      summary: Sudut arah kiblat dari koordinat (V4)
+      tags: [Hadits]
+      summary: 42 hadits Arbain Nawawi (diteruskan dari api.myquran.com, di-cache)
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /hadits/populer/{kitab}/{nomor}:
+    get:
+      tags: [Hadits]
+      summary: Satu hadits dari kitab tertentu (diteruskan dari housemuslim.org, di-cache)
+      parameters:
+        - { name: kitab, in: path, required: true, schema: { type: string, example: bukhari } }
+        - { name: nomor, in: path, required: true, schema: { type: string, example: "6018" } }
+      responses:
+        {
+          "200": { $ref: "#/components/responses/Ok" },
+          "400": { description: Parameter tidak valid },
+        }
+  /geo/reverse:
+    get:
+      tags: [Geo]
+      summary: Nama wilayah dari koordinat (Nominatim; koordinat dibulatkan 2 desimal)
       parameters:
         [
           { $ref: "#/components/parameters/Lat" },

@@ -74,7 +74,7 @@ Masuk ke direktori backend (sesuaikan nama folder jika berbeda) dan jalankan ser
 
 cd backend
 go mod tidy
-go run main.go
+go run ./cmd/server
 
 
 3. Menjalankan Frontend (Vue.js)
@@ -87,6 +87,8 @@ npm run dev
 
 
 Aplikasi dapat diakses melalui browser di alamat http://localhost:5173.
+
+Untuk produksi, atur `VITE_API_BASE_URL` (alamat backend) saat build frontend dan `CORS_ORIGIN` (alamat frontend) pada backend. Lokasi pengguna untuk arah kiblat dihitung di perangkat dan tidak dikirim ke server.
 
 📱 Instalasi sebagai Aplikasi (PWA)
 

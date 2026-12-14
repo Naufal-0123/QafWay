@@ -1,8 +1,8 @@
-// Service worker e-Quran: notifikasi pengingat + dukungan offline.
-const VERSION = "v2"; // naikkan angka ini jika ingin memaksa cache lama dibuang
-const STATIC_CACHE = `equran-static-${VERSION}`;
-const API_CACHE = `equran-api-${VERSION}`;
-const FONT_CACHE = `equran-fonts-${VERSION}`;
+// Service worker QafWay: notifikasi pengingat + dukungan offline.
+const VERSION = "v3"; // naikkan angka ini jika ingin memaksa cache lama dibuang
+const STATIC_CACHE = `qafway-static-${VERSION}`;
+const API_CACHE = `qafway-api-${VERSION}`;
+const FONT_CACHE = `qafway-fonts-${VERSION}`;
 const KEEP = [STATIC_CACHE, API_CACHE, FONT_CACHE];
 
 // Di localhost cache dimatikan agar hot reload Vite tidak terganggu.
@@ -32,7 +32,7 @@ self.addEventListener("activate", (e) => {
       const names = await caches.keys();
       await Promise.all(
         names
-          .filter((n) => n.startsWith("equran-") && !KEEP.includes(n))
+          .filter((n) => (n.startsWith("equran-") || n.startsWith("qafway-")) && !KEEP.includes(n))
           .map((n) => caches.delete(n)),
       );
       await self.clients.claim();
@@ -75,7 +75,9 @@ self.addEventListener("push", (e) => {
     p = { body: e.data?.text() };
   }
   e.waitUntil(
-    self.registration.showNotification(p.title || "e-Quran", {
+    self.registration.showNotification(p.title || "QafWay", {
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
       body: p.body,
       tag: p.tag,
       data: { url: p.url || "/" },
