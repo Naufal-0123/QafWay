@@ -1,3 +1,5 @@
+import { readJSON, writeJSON } from "../utils/storage";
+import { dateKey, addDays } from "../utils/dates";
 import { reactive, watch } from "vue";
 import { getFastingMonth } from "../api/fasting";
 import { computeStats } from "./useTilawah";
@@ -12,16 +14,9 @@ import {
 const ROUTES = { fasting: "/kalender", tilawah: "/tilawah" };
 const TOTAL_AYAT = 6236; // jumlah ayat Al-Qur'an, dipakai untuk menghitung target harian
 
-const KEY = "equran:daily-reminders";
+const KEY = "qafway:daily-reminders";
 
-function load() {
-  try {
-    return JSON.parse(localStorage.getItem(KEY)) ?? {};
-  } catch {
-    return {};
-  }
-}
-const saved = load();
+const saved = readJSON(KEY, {});
 
 export const daily = reactive({
   fasting: { enabled: false, time: "19:00", ...saved.fasting },
@@ -32,14 +27,7 @@ if (!supported || permission.value !== "granted") {
   daily.tilawah.enabled = false;
 }
 
-const pad = (n) => String(n).padStart(2, "0");
-const fmt = (d) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const addDays = (d, n) => {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n);
-  return x;
-};
+const fmt = dateKey;
 const at = (time, offsetDays) => {
   const [h, m] = time.split(":").map(Number);
   const d = addDays(new Date(), offsetDays);
@@ -142,11 +130,7 @@ export async function setDailyEnabled(kind, on) {
 watch(
   daily,
   () => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(daily));
-    } catch {
-      /* penyimpanan tidak tersedia */
-    }
+    writeJSON(KEY, daily);
     scheduleDaily();
   },
   { deep: true },

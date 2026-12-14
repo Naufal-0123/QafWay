@@ -1,4 +1,7 @@
 <script setup>
+import { findNextPrayer, dateKey } from "../utils/prayer";
+import { readJSON } from "../utils/storage";
+import { pad } from "../utils/dates";
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, h } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { theme, THEMES } from "../composables/useTheme";
@@ -46,14 +49,14 @@ Ico.props = ["n"];
 
 /* ---------- Navigasi ---------- */
 const NAV = [
-  { to: "/", label: "Quran", full: "Quran", icon: "book" },
+  { to: "/", label: "Al-Qur’an", full: "Al-Qur’an", icon: "book" },
   { to: "/dzikir", label: "Dzikir", full: "Dzikir", icon: "spark" },
   { to: "/jadwal-sholat", label: "Sholat", full: "Waktu Sholat", icon: "clock" },
   { to: "/menu", label: "Lainnya", full: "Lainnya", icon: "grid" },
 ];
 
 const PAGES = [
-  { test: (p) => p === "/" || p.startsWith("/surah"), label: "Quran", icon: "book", tab: 0 },
+  { test: (p) => p === "/" || p.startsWith("/surah"), label: "Al-Qur’an", icon: "book", tab: 0 },
   { test: (p) => p.startsWith("/dzikir"), label: "Dzikir", icon: "spark", tab: 1 },
   { test: (p) => p.startsWith("/jadwal-sholat"), label: "Waktu Sholat", icon: "clock", tab: 2 },
   { test: (p) => p.startsWith("/menu"), label: "Lainnya", icon: "grid", tab: 3 },
@@ -62,6 +65,9 @@ const PAGES = [
   { test: (p) => p.startsWith("/kiblat"), label: "Kiblat", icon: "compass", tab: 3 },
   { test: (p) => p.startsWith("/tilawah"), label: "Tilawah", icon: "read", tab: 3 },
   { test: (p) => p.startsWith("/zakat"), label: "Zakat", icon: "coin", tab: 3 },
+  { test: (p) => p.startsWith("/hadits"), label: "Hadits", icon: "read", tab: 3 },
+  { test: (p) => p.startsWith("/kisah-nabi"), label: "Kisah Nabi", icon: "read", tab: 3 },
+  { test: (p) => p.startsWith("/asmaul-husna"), label: "Asmaul Husna", icon: "spark", tab: 3 },
 ];
 
 const route = useRoute();
@@ -70,44 +76,15 @@ const page = computed(
 );
 
 /* ---------- Sholat berikutnya (dibaca dari cache jadwal di perangkat) ---------- */
-const CACHE_KEY = "equran:prayer-cache";
-const PRAYERS = [
-  ["subuh", "Subuh"],
-  ["dzuhur", "Dzuhur"],
-  ["ashar", "Ashar"],
-  ["maghrib", "Maghrib"],
-  ["isya", "Isya"],
-];
-const pad = (n) => String(n).padStart(2, "0");
-const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-function readCache() {
-  try {
-    return JSON.parse(localStorage.getItem(CACHE_KEY));
-  } catch {
-    return null;
-  }
-}
+const CACHE_KEY = "qafway:prayer-cache";
+const readCache = () => readJSON(CACHE_KEY, null);
 
 const now = ref(Date.now());
 const cache = ref(readCache());
 
 const next = computed(() => {
   const days = cache.value?.days;
-  if (!days) return null;
-  const base = new Date(now.value);
-  for (let i = 0; i < 2; i++) {
-    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
-    const row = days[dateKey(d)];
-    if (!row) continue;
-    for (const [k, label] of PRAYERS) {
-      const t = row[k];
-      if (!t) continue;
-      const [hh, mm] = t.split(":").map(Number);
-      const when = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm).getTime();
-      if (when > now.value) return { label, time: t, left: when - now.value };
-    }
-  }
-  return null;
+  return days ? findNextPrayer((d) => days[dateKey(d)], now.value) : null;
 });
 const soon = computed(() => !!next.value && next.value.left <= 15 * 60000);
 function fmtLeft(ms) {
@@ -229,13 +206,19 @@ watch(open, (v) => {
 function syncThemeColor() {
   nextTick(() => {
     const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
-    let m = document.querySelector('meta[name="theme-color"]');
-    if (!m) {
-      m = document.createElement("meta");
+    if (!bg) return;
+    // Ada beberapa meta theme-color (terang/gelap); setelah tema dipilih, samakan semuanya
+    let metas = document.querySelectorAll('meta[name="theme-color"]');
+    if (!metas.length) {
+      const m = document.createElement("meta");
       m.name = "theme-color";
       document.head.appendChild(m);
+      metas = [m];
     }
-    if (bg) m.content = bg;
+    metas.forEach((m) => {
+      m.removeAttribute("media");
+      m.content = bg;
+    });
   });
 }
 function setTheme(v) {
@@ -265,16 +248,19 @@ onMounted(() => {
       refreshCache();
     }
   });
-  tick = setInterval(() => {
+  // Detik hanya terlihat saat kurang dari 15 menit; selain itu cukup perbarui tiap 15 detik
+  const loop = () => {
     if (!document.hidden) now.value = Date.now();
-  }, 1000);
+    tick = setTimeout(loop, soon.value ? 1000 : 15000);
+  };
+  tick = setTimeout(loop, 1000);
   window.addEventListener("storage", refreshCache);
   mq = window.matchMedia?.("(prefers-color-scheme: dark)");
   mq?.addEventListener?.("change", syncThemeColor);
   syncThemeColor();
 });
 onBeforeUnmount(() => {
-  clearInterval(tick);
+  clearTimeout(tick);
   clearTimeout(hoverT);
   ro?.disconnect();
   window.removeEventListener("scroll", onScroll);
@@ -484,7 +470,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 3px 10px 3px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.1);
   font-size: 0.75rem;
   font-weight: 600;
@@ -611,7 +597,7 @@ onBeforeUnmount(() => {
   bottom: 0;
   left: 0;
   width: 25%;
-  border-radius: 18px;
+  border-radius: var(--r-md);
   background: rgba(255, 255, 255, 0.11);
   transform: translateX(calc(var(--i, 0) * 100%));
   transition: transform 0.5s var(--spring);
@@ -626,7 +612,7 @@ onBeforeUnmount(() => {
   gap: 4px;
   min-height: 64px;
   padding: 8px 2px;
-  border-radius: 18px;
+  border-radius: var(--r-md);
   color: rgba(255, 255, 255, 0.72);
   font-size: 0.72rem;
   font-weight: 600;
@@ -656,7 +642,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
   padding: 11px 14px;
-  border-radius: 18px;
+  border-radius: var(--r-md);
   background: rgba(255, 255, 255, 0.07);
   color: inherit;
   text-decoration: none;
@@ -690,7 +676,7 @@ onBeforeUnmount(() => {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
-  border-radius: 18px;
+  border-radius: var(--r-md);
   background: rgba(255, 255, 255, 0.07);
 }
 .tbtn {
@@ -702,7 +688,7 @@ onBeforeUnmount(() => {
   min-height: 52px;
   padding: 4px 2px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-md);
   background: transparent;
   color: rgba(255, 255, 255, 0.7);
   font: inherit;

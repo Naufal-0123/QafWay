@@ -47,7 +47,7 @@ const hint = computed(() => {
           <option v-for="t in times" :key="t" :value="t">{{ t.replace(':', '.') }}</option>
         </select>
       </label>
-      <small class="muted">Pengingat berjalan selama e-Quran terbuka (tab atau aplikasi terpasang).</small>
+      <small class="muted">Pengingat berjalan selama QafWay terbuka (tab atau aplikasi terpasang).</small>
     </div>
   </section>
 </template>

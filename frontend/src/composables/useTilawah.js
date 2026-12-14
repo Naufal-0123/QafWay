@@ -1,47 +1,29 @@
 import { reactive, watch } from "vue";
+import { readJSON, writeJSON } from "../utils/storage";
+import { dateKey, todayKey, parseKey } from "../utils/dates";
 
-const KEY = "equran:tilawah";
+const KEY = "qafway:tilawah";
 
-const pad = (n) => String(n).padStart(2, "0");
-export const fmtDate = (d) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-export const todayStr = () => fmtDate(new Date());
-
-const parse = (s) => {
-  const [y, m, d] = s.split("-").map(Number);
-  return new Date(y, m - 1, d);
-};
+export const fmtDate = dateKey;
+export const todayStr = todayKey;
+const parse = parseKey;
 const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
 
 function load() {
   const fresh = { target: { startDate: todayStr(), days: 30 }, logs: [] };
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (v && Array.isArray(v.logs)) {
-      return {
-        target: v.target?.startDate && v.target?.days ? v.target : fresh.target,
-        logs: v.logs,
-      };
-    }
-  } catch {
-    /* abaikan */
+  const v = readJSON(KEY);
+  if (v && Array.isArray(v.logs)) {
+    return {
+      target: v.target?.startDate && v.target?.days ? v.target : fresh.target,
+      logs: v.logs,
+    };
   }
   return fresh;
 }
 
 export const tilawah = reactive(load());
 
-watch(
-  tilawah,
-  (v) => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(v));
-    } catch {
-      /* penyimpanan tidak tersedia */
-    }
-  },
-  { deep: true },
-);
+watch(tilawah, (v) => writeJSON(KEY, v), { deep: true });
 
 export function addLog({ surah, from, to }) {
   tilawah.logs.push({

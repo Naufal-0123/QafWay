@@ -1,5 +1,7 @@
 <script setup>
+import Icon from './Icon.vue'
 import { ref } from 'vue'
+import { useDialog } from '../composables/useDialog'
 import { toPng } from 'html-to-image'
 
 const props = defineProps({
@@ -7,6 +9,8 @@ const props = defineProps({
   surahName: { type: String, required: true }
 })
 const emit = defineEmits(['close'])
+useDialog(() => true, () => emit('close'))
+const errorMsg = ref('')
 
 const cardRef = ref(null)
 const exporting = ref(false)
@@ -28,6 +32,7 @@ async function generateImageBlob() {
 async function downloadImage() {
   if (!cardRef.value) return
   exporting.value = true
+  errorMsg.value = ''
   try {
     const dataUrl = await toPng(cardRef.value, { cacheBust: true, quality: 0.95 })
     const link = document.createElement('a')
@@ -36,7 +41,7 @@ async function downloadImage() {
     link.click()
   } catch (err) {
     console.error('Gagal mendownload gambar:', err)
-    alert('Gagal membuat gambar. Pastikan pustaka html-to-image sudah terinstal (npm install html-to-image).')
+    errorMsg.value = 'Gambar belum bisa dibuat. Coba lagi, atau gunakan tombol salin pada ayat.'
   } finally {
     exporting.value = false
   }
@@ -72,11 +77,12 @@ async function shareImage() {
 </script>
 
 <template>
+  <Teleport to="body">
   <div class="modal-overlay" @click.stop @click.self="emit('close')">
-    <div class="modal-card" @click.stop>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="Bagikan ayat sebagai gambar" @click.stop>
       <div class="modal-header">
         <h3>Bagikan Ayat</h3>
-        <button class="btn-close" @click="emit('close')">✕</button>
+        <button class="btn-close" aria-label="Tutup" @click="emit('close')"><Icon name="x" /></button>
       </div>
 
       <!-- Pilihan Tema Kartu -->
@@ -106,16 +112,18 @@ async function shareImage() {
       </div>
 
       <!-- Tombol Aksi -->
+      <p v-if="errorMsg" class="error" role="alert">{{ errorMsg }}</p>
       <div class="modal-actions">
         <button class="btn" @click.stop="downloadImage" :disabled="exporting">
-          📥 {{ exporting ? 'Memproses...' : 'Download Gambar' }}
+          {{ exporting ? 'Memproses…' : 'Unduh gambar' }}
         </button>
         <button class="btn primary" @click.stop="shareImage" :disabled="exporting">
-          📤 {{ exporting ? 'Memproses...' : 'Bagikan ke WhatsApp / IG' }}
+          {{ exporting ? 'Memproses…' : 'Bagikan gambar' }}
         </button>
       </div>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -125,7 +133,7 @@ async function shareImage() {
   display: grid; place-items: center; padding: 1rem;
 }
 .modal-card {
-  background: var(--surface, #fff); border-radius: 20px;
+  background: var(--surface, #fff); border-radius: var(--r-lg);
   width: 100%; max-width: 440px; padding: 1.2rem;
   display: grid; gap: 1rem; box-shadow: 0 15px 35px rgba(0,0,0,0.2);
 }
@@ -141,7 +149,7 @@ async function shareImage() {
 .preview-container { width: 100%; display: flex; justify-content: center; overflow-x: auto; padding: 4px 0; }
 .quote-card {
   width: 360px; min-height: 420px; padding: 2rem 1.5rem;
-  border-radius: 16px; display: flex; flex-direction: column; justify-content: space-between;
+  border-radius: var(--r-md); display: flex; flex-direction: column; justify-content: space-between;
   box-shadow: 0 10px 25px rgba(0,0,0,0.1); font-family: 'Plus Jakarta Sans', sans-serif;
 }
 /* Variasi Tema Kartu */
@@ -151,7 +159,7 @@ async function shareImage() {
 
 .card-top { display: flex; justify-content: space-between; font-size: 0.75rem; opacity: 0.85; text-transform: uppercase; letter-spacing: 0.05em; }
 .card-body { text-align: center; margin: 1.5rem 0; }
-.q-arab { font-family: 'Amiri', serif; font-size: 1.8rem; line-height: 2.3; margin: 0 0 1.2rem; text-align: right; }
+.q-arab { font-family: var(--arab-font); font-size: 1.8rem; line-height: 2.3; margin: 0 0 1.2rem; text-align: right; }
 .q-translation { font-size: 0.95rem; line-height: 1.6; font-style: italic; opacity: 0.95; }
 .card-footer { text-align: center; font-size: 0.75rem; opacity: 0.7; border-top: 1px solid rgba(255,255,255,0.15); padding-top: 0.8rem; }
 

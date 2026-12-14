@@ -1,18 +1,21 @@
 
 <script setup>
+import Icon from '../components/Icon.vue'
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { getProvinces, getCities, getPrayerMonth } from '../api/prayer'
+import { useDialog } from '../composables/useDialog'
+import { readJSON, writeJSON } from '../utils/storage'
+import { findNextPrayer, findJustStarted } from '../utils/prayer'
 import { getPosition, reverseGeocode, findProvince, findCity } from '../api/geo'
 import {
   reminder,
   permission,
   supported as notifSupported,
   setEnabled,
-  testNotification,
   saveScheduleCache,
 } from '../composables/usePrayerReminder'
 
-const STORAGE_KEY = 'equran:prayer-location'
+const STORAGE_KEY = 'qafway:prayer-location'
 
 const TIMES = [
   { key: 'imsak', label: 'Imsak', minor: true },
@@ -24,8 +27,6 @@ const TIMES = [
   { key: 'maghrib', label: 'Maghrib' },
   { key: 'isya', label: 'Isya' },
 ]
-
-const FARDU = TIMES.filter((t) => !t.minor)
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -43,7 +44,7 @@ let timer = null
 
 // Popup realtime sholat
 const activePopup = ref(null)
-let lastTriggeredMinute = ''
+useDialog(() => !!activePopup.value, () => (activePopup.value = null))
 
 // Jadwal yang sudah dimuat
 const months = reactive({})
@@ -54,27 +55,12 @@ const viewYear = ref(now.value.getFullYear())
 const viewMonth = ref(now.value.getMonth() + 1)
 
 function readSaved() {
-  try {
-    const v = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')
-    if (v?.provinsi && v?.kabkota) return v
-  } catch {
-    /* abaikan */
-  }
-  return null
+  const v = readJSON(STORAGE_KEY)
+  return v?.provinsi && v?.kabkota ? v : null
 }
 
 function save() {
-  try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        provinsi: loc.provinsi,
-        kabkota: loc.kabkota,
-      }),
-    )
-  } catch {
-    /* penyimpanan tidak tersedia */
-  }
+  writeJSON(STORAGE_KEY, { provinsi: loc.provinsi, kabkota: loc.kabkota })
 }
 
 function resetMonths() {
@@ -156,34 +142,19 @@ async function onCity() {
   await loadSchedule()
 }
 
-// Pengecekan realtime popup sholat
+// Popup saat waktu sholat masuk. Memakai jendela 2 menit (bukan kecocokan menit persis)
+// supaya tidak terlewat bila timer tertunda saat tab di latar belakang.
+const shownPopups = new Set()
 function checkRealtimePrayerTrigger() {
-  const t = today.value
-  if (!t) return
-
-  const currentHour = String(now.value.getHours()).padStart(2, '0')
-  const currentMinute = String(now.value.getMinutes()).padStart(2, '0')
-  const currentTimeStr = `${currentHour}:${currentMinute}`
-
-  const dateKeyStr = `${now.value.toDateString()}-${currentTimeStr}`
-
-  for (const f of FARDU) {
-    const prayerTime = t[f.key]
-
-    if (
-      prayerTime === currentTimeStr &&
-      lastTriggeredMinute !== dateKeyStr
-    ) {
-      lastTriggeredMinute = dateKeyStr
-
-      activePopup.value = {
-        label: f.label,
-        time: prayerTime,
-        message: `Telah masuk waktu sholat ${f.label} untuk wilayah ${loc.kabkota} dan sekitarnya. Mari segera menunaikan ibadah.`,
-      }
-
-      break
-    }
+  const hit = findJustStarted(today.value, now.value.getTime())
+  if (!hit) return
+  const id = `${now.value.toDateString()}-${hit.key}`
+  if (shownPopups.has(id)) return
+  shownPopups.add(id)
+  activePopup.value = {
+    label: hit.label,
+    time: hit.time,
+    message: `Telah masuk waktu sholat ${hit.label} untuk wilayah ${loc.kabkota} dan sekitarnya. Mari segera menunaikan ibadah.`,
   }
 }
 
@@ -307,7 +278,6 @@ function dayOf(date) {
 }
 
 const today = computed(() => dayOf(now.value))
-const tomorrowDay = computed(() => dayOf(addDays(now.value, 1)))
 
 const todayKey = computed(
   () => `${now.value.getFullYear()}-${now.value.getMonth()}-${now.value.getDate()}`,
@@ -317,37 +287,9 @@ watch(todayKey, () => {
   if (loc.kabkota) loadSchedule()
 })
 
-const next = computed(() => {
-  const t = today.value
-  if (!t) return null
-
-  const n = now.value
-
-  for (const f of FARDU) {
-    const when = at(n, t[f.key])
-
-    if (when > n) {
-      return {
-        key: f.key,
-        label: f.label,
-        time: t[f.key],
-        when,
-        tomorrow: false,
-      }
-    }
-  }
-
-  const tm = tomorrowDay.value
-  if (!tm) return null
-
-  return {
-    key: 'subuh',
-    label: 'Subuh',
-    time: tm.subuh,
-    when: at(addDays(n, 1), tm.subuh),
-    tomorrow: true,
-  }
-})
+const next = computed(() =>
+  findNextPrayer(dayOf, now.value.getTime()),
+)
 
 const countdown = computed(() => {
   if (!next.value) return ''
@@ -430,10 +372,8 @@ function isTodayRow(d) {
     <div
       v-if="activePopup"
       class="prayer-modal-overlay"
-      role="dialog"
-      aria-modal="true"
     >
-      <div class="prayer-modal-card">
+      <div class="prayer-modal-card" role="dialog" aria-modal="true" :aria-label="`Waktu ${activePopup.label}`">
         <div class="modal-icon">🕌</div>
 
         <span class="modal-badge">Waktu Sholat Tiba</span>
@@ -441,7 +381,7 @@ function isTodayRow(d) {
         <h2>{{ activePopup.label }}</h2>
 
         <p class="modal-time">
-          Pukul {{ activePopup.time }} WIB
+          Pukul {{ activePopup.time }}
         </p>
 
         <p class="modal-desc">
@@ -517,9 +457,10 @@ function isTodayRow(d) {
       </label>
     </section>
 
-    <p v-if="error" class="error">
-      {{ error }}
-    </p>
+    <div v-if="error" class="error" role="alert">
+      <span>{{ error }}</span>
+      <button class="btn" @click="loadSchedule">Coba lagi</button>
+    </div>
 
     <p
       v-else-if="!loc.kabkota"
@@ -528,15 +469,13 @@ function isTodayRow(d) {
       Pilih wilayah untuk melihat jadwal sholat.
     </p>
 
-    <p
-      v-else-if="loading && !today"
-      class="muted center"
-    >
-      Memuat…
-    </p>
+    <div v-else-if="loading && !today" aria-busy="true" aria-label="Memuat jadwal sholat">
+      <div class="card skeleton" style="height: 150px"></div>
+      <div class="card skeleton" style="height: 260px"></div>
+    </div>
 
     <template v-if="loc.kabkota && today">
-      <section v-if="next" class="next-card">
+      <section v-if="next" class="banner next-card">
         <span class="label">Sholat berikutnya</span>
 
         <strong class="next-name">
@@ -551,7 +490,7 @@ function isTodayRow(d) {
         </strong>
 
         <span class="countdown">
-          − {{ countdown }}
+          {{ countdown }}
         </span>
       </section>
 
@@ -617,7 +556,7 @@ function isTodayRow(d) {
           v-if="reminder.enabled"
           class="muted reminder-note"
         >
-          Pengingat berjalan selama e-Quran terbuka (tab atau aplikasi
+          Pengingat berjalan selama QafWay terbuka (tab atau aplikasi
           terpasang). Jika aplikasi ditutup sepenuhnya oleh perangkat,
           notifikasi bisa tidak muncul.
         </p>
@@ -625,28 +564,7 @@ function isTodayRow(d) {
 
       <!-- Tombol Jadwal Sebulan -->
       <details class="month">
-        <summary class="month-toggle">
-          <span class="month-toggle-content">
-            <span class="month-icon" aria-hidden="true">
-              📅
-            </span>
-
-            <span>Jadwal sebulan</span>
-          </span>
-
-          <span class="month-arrow" aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="m9 18 6-6-6-6" />
-            </svg>
-          </span>
-        </summary>
+        <summary class="disclosure">Jadwal sebulan</summary>
 
         <div class="month-nav">
           <button
@@ -654,7 +572,7 @@ function isTodayRow(d) {
             aria-label="Bulan sebelumnya"
             @click="shiftMonth(-1)"
           >
-            ‹
+            <Icon name="chevron-left" />
           </button>
 
           <strong>
@@ -666,7 +584,7 @@ function isTodayRow(d) {
             aria-label="Bulan berikutnya"
             @click="shiftMonth(1)"
           >
-            ›
+            <Icon name="chevron-right" />
           </button>
         </div>
 
@@ -710,12 +628,7 @@ function isTodayRow(d) {
           </table>
         </div>
 
-        <p
-          v-else
-          class="muted center"
-        >
-          Memuat…
-        </p>
+        <div v-else class="card skeleton" style="height: 220px" aria-busy="true"></div>
       </details>
     </template>
   </div>
@@ -753,20 +666,9 @@ function isTodayRow(d) {
   }
 }
 
-.next-card {
-  display: grid;
-  gap: .15rem;
-  margin-top: 1rem;
-  padding: 1.2rem 1.3rem;
-  border-radius: var(--radius);
-  background: var(--hero);
-  color: var(--on-hero);
-}
 
-.next-card .label {
-  font-size: .85rem;
-  opacity: .8;
-}
+
+
 
 .next-name {
   font-size: clamp(1.5rem, 7vw, 2rem);
@@ -806,7 +708,7 @@ function isTodayRow(d) {
   align-items: center;
   min-height: 54px;
   padding: 0 1rem;
-  border-radius: 14px;
+  border-radius: var(--r-md);
   background: var(--surface);
   border: 1px solid var(--border);
 }
@@ -828,8 +730,9 @@ function isTodayRow(d) {
 }
 
 .times li.passed {
-  opacity: .5;
+  color: var(--muted);
 }
+.times li.passed strong { font-weight: 500; }
 
 .times li.current {
   border-color: var(--primary);
@@ -847,104 +750,34 @@ function isTodayRow(d) {
 }
 
 /* Tampilan summary menjadi tombol */
-.month-toggle {
-  cursor: pointer;
-  list-style: none;
-  width: 100%;
-  min-height: 50px;
-  box-sizing: border-box;
 
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .8rem;
-
-  padding: .8rem 1rem;
-
-  background: var(--primary);
-  color: var(--on-primary, #ffffff);
-
-  border: 1px solid var(--primary);
-  border-radius: 14px;
-
-  font-weight: 700;
-  font-size: 1rem;
-
-  box-shadow: 0 3px 8px rgba(0, 0, 0, .12);
-
-  transition:
-    background .2s ease,
-    transform .2s ease,
-    box-shadow .2s ease;
-}
 
 /* Hilangkan marker bawaan browser */
-.month-toggle::-webkit-details-marker {
-  display: none;
-}
 
-.month-toggle::marker {
-  content: '';
-}
+
+
 
 /* Ikon dan teks */
-.month-toggle-content {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .65rem;
-  flex: 1;
-}
 
-.month-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-}
+
+
 
 /* Panah */
-.month-arrow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 
-  width: 28px;
-  height: 28px;
 
-  border-radius: 50%;
-  background: rgba(255, 255, 255, .12);
 
-  transition: transform .2s ease;
-}
-
-.month-arrow svg {
-  width: 18px;
-  height: 18px;
-}
 
 /* Saat jadwal dibuka, panah berputar */
-.month[open] .month-arrow {
-  transform: rotate(90deg);
-}
+
 
 /* Hover */
-.month-toggle:hover {
-  filter: brightness(.92);
-  transform: translateY(-1px);
-  box-shadow: 0 5px 12px rgba(0, 0, 0, .16);
-}
+
 
 /* Saat ditekan */
-.month-toggle:active {
-  transform: scale(.98);
-}
+
 
 /* Focus keyboard */
-.month-toggle:focus-visible {
-  outline: 3px solid var(--primary-soft);
-  outline-offset: 3px;
-}
+
 
 /* Navigasi bulan */
 .month-nav {
@@ -955,15 +788,15 @@ function isTodayRow(d) {
 }
 
 .month-nav button {
-  min-width: 42px;
-  min-height: 42px;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 /* Tabel jadwal */
 .table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--r-md);
   background: var(--surface);
 }
 
@@ -1046,6 +879,7 @@ tr.row_today td {
 .reminder-opts label {
   display: flex;
   align-items: center;
+  gap: .5rem;
   font-size: .9rem;
   color: var(--muted);
 }
@@ -1077,7 +911,7 @@ tr.row_today td {
 .prayer-modal-card {
   background: var(--surface, #ffffff);
   border: 1px solid var(--border, #e2e7e5);
-  border-radius: 20px;
+  border-radius: var(--r-lg);
 
   padding: 2rem 1.5rem;
   width: 100%;
@@ -1108,7 +942,7 @@ tr.row_today td {
   background: var(--primary-soft, #dcf1ed);
 
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   justify-self: center;
 }
 
@@ -1135,7 +969,7 @@ tr.row_today td {
 .modal-close-btn {
   width: 100%;
   min-height: 44px;
-  border-radius: 12px;
+  border-radius: var(--r-sm);
   font-weight: 600;
   cursor: pointer;
 }

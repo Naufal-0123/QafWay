@@ -1,3 +1,4 @@
+import { get } from "./client";
 // Deteksi lokasi (izin browser) lalu cocokkan ke daftar provinsi/kota dari backend.
 const strip = (s) =>
   (s ?? "")
@@ -56,20 +57,14 @@ export function getPosition() {
   });
 }
 
-// Koordinat dikirim ke OpenStreetMap Nominatim untuk diubah menjadi nama wilayah
+// Koordinat dibulatkan lalu diteruskan backend ke OpenStreetMap Nominatim (nama wilayah saja)
 export async function reverseGeocode(lat, lon) {
-  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&addressdetails=1&accept-language=id&lat=${lat}&lon=${lon}`;
-  let res;
   try {
-    res = await fetch(url);
+    const data = await get("/geo/reverse", { lat, lng: lon });
+    return data?.address ?? {};
   } catch {
-    throw new Error(
-      "Tidak dapat mengenali nama wilayah. Periksa koneksi internet Anda.",
-    );
+    throw new Error("Gagal mengenali nama wilayah dari lokasi Anda. Pilih wilayah secara manual.");
   }
-  if (!res.ok)
-    throw new Error("Gagal mengenali nama wilayah dari lokasi Anda.");
-  return (await res.json()).address ?? {};
 }
 
 export function findProvince(addr, provinces) {

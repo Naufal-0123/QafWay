@@ -1,6 +1,7 @@
+import { readText, writeText } from "../utils/storage";
 import { ref, watch } from "vue";
 
-const KEY = "equran:theme";
+const KEY = "qafway:theme";
 export const THEMES = [
   { value: "auto", label: "Otomatis" },
   { value: "light", label: "Terang" },
@@ -9,13 +10,8 @@ export const THEMES = [
 ];
 
 function read() {
-  try {
-    const v = localStorage.getItem(KEY);
-    if (THEMES.some((t) => t.value === v)) return v;
-  } catch {
-    /* abaikan */
-  }
-  return "auto";
+  const v = readText(KEY);
+  return THEMES.some((t) => t.value === v) ? v : "auto";
 }
 
 function apply(v) {
@@ -29,9 +25,5 @@ apply(theme.value); // langsung diterapkan saat modul dimuat, sebelum tampilan d
 
 watch(theme, (v) => {
   apply(v);
-  try {
-    localStorage.setItem(KEY, v);
-  } catch {
-    /* penyimpanan tidak tersedia */
-  }
+  writeText(KEY, v);
 });

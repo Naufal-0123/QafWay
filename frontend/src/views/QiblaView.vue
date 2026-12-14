@@ -1,7 +1,11 @@
 
 <script setup>
-import { ref, computed, onBeforeUnmount } from 'vue'
-import { getQibla } from '../api/qibla'
+import Icon from '../components/Icon.vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { calculateQibla } from '../utils/qibla'
+import { readJSON, writeJSON } from '../utils/storage'
+
+const LOCATION_KEY = 'qafway:qibla-location'
 
 const result = ref(null)
 const coords = ref(null)
@@ -22,6 +26,25 @@ const sensorAccuracy = ref('')
 const sensorMode = ref('')
 
 let sensorTimeout = null
+let gotAbsolute = false
+let pendingHeading = null
+let frame = 0
+
+// Haluskan (low-pass melingkar) dan batasi ke satu pembaruan per frame
+function pushHeading(target) {
+  pendingHeading = target
+  if (frame) return
+  frame = requestAnimationFrame(() => {
+    frame = 0
+    const prev = heading.value
+    const t = pendingHeading
+    if (prev === null) heading.value = t
+    else {
+      const d = ((t - prev + 540) % 360) - 180
+      heading.value = normalizeAngle(prev + d * 0.3)
+    }
+  })
+}
 
 function getScreenAngle() {
   return Number(
@@ -37,6 +60,11 @@ function normalizeAngle(value) {
 
 function onOrientation(e) {
   let newHeading = null
+
+  // Android: event absolut (acuan utara) lebih tepat. Begitu ada, abaikan event relatif
+  // yang acuannya sembarang dan membuat arah melompat.
+  if (e.type === 'deviceorientationabsolute') gotAbsolute = true
+  else if (gotAbsolute && typeof e.webkitCompassHeading !== 'number') return
 
   // iPhone / Safari
   if (
@@ -72,7 +100,7 @@ function onOrientation(e) {
 
   if (newHeading === null) return
 
-  heading.value = newHeading
+  pushHeading(newHeading)
 
   if (sensorMode.value.includes('terbatas')) {
     sensorAccuracy.value =
@@ -100,6 +128,7 @@ async function startCompass() {
   sensorMsg.value = ''
   sensorAccuracy.value = ''
   heading.value = null
+  gotAbsolute = false
 
   try {
     if (!window.isSecureContext) {
@@ -174,6 +203,10 @@ function stopCompass(updateMessage = true) {
     clearTimeout(sensorTimeout)
     sensorTimeout = null
   }
+  if (frame) {
+    cancelAnimationFrame(frame)
+    frame = 0
+  }
 
   compassOn.value = false
   heading.value = null
@@ -191,19 +224,19 @@ onBeforeUnmount(() => stopCompass(false))
    LOKASI
 ========================= */
 
-async function lookup(lat, lng) {
-  loading.value = true
+// Dihitung di perangkat: tetap jalan tanpa internet dan koordinat tidak dikirim ke server
+function lookup(lat, lng) {
   error.value = ''
-
-  try {
-    result.value = await getQibla(lat, lng)
-    coords.value = { lat, lng }
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    loading.value = false
-  }
+  result.value = calculateQibla(lat, lng)
+  coords.value = { lat, lng }
+  writeJSON(LOCATION_KEY, { lat, lng })
+  loading.value = false
 }
+
+onMounted(() => {
+  const saved = readJSON(LOCATION_KEY)
+  if (saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lng)) lookup(saved.lat, saved.lng)
+})
 
 function useMyLocation() {
   manual.value = false
@@ -234,9 +267,9 @@ function useMyLocation() {
           : 'Lokasi tidak dapat ditentukan. Silakan coba lagi atau masukkan koordinat manual.'
     },
     {
-      enableHighAccuracy: true,
+      enableHighAccuracy: false, // arah kiblat cukup dengan lokasi perkiraan
       timeout: 15000,
-      maximumAge: 60000,
+      maximumAge: 10 * 60 * 1000,
     }
   )
 }
@@ -320,8 +353,6 @@ const turnLabel = computed(() => {
         :disabled="loading"
         @click="useMyLocation"
       >
-        <span>📍</span>
-
         {{
           loading
             ? 'Mencari lokasi…'
@@ -334,7 +365,7 @@ const turnLabel = computed(() => {
         class="btn manual-toggle"
         @click="manual = !manual"
       >
-        <span>⌖</span>
+        <Icon name="locate" />
 
         {{
           manual
@@ -342,9 +373,7 @@ const turnLabel = computed(() => {
             : 'Isi koordinat manual'
         }}
 
-        <span class="arrow" :class="{ open: manual }">
-          ▾
-        </span>
+        <Icon class="arrow" :class="{ open: manual }" name="chevron-down" />
       </button>
 
       <div
@@ -364,6 +393,7 @@ const turnLabel = computed(() => {
 
             <input
               v-model="latInput"
+              class="input"
               type="text"
               inputmode="decimal"
               placeholder="-6.2088"
@@ -375,6 +405,7 @@ const turnLabel = computed(() => {
 
             <input
               v-model="lngInput"
+              class="input"
               type="text"
               inputmode="decimal"
               placeholder="106.8456"
@@ -390,15 +421,6 @@ const turnLabel = computed(() => {
           </button>
         </form>
 
-        <button
-          class="example-button"
-          @click="
-            latInput = '-6.2088';
-            lngInput = '106.8456'
-          "
-        >
-          Isi contoh Jakarta
-        </button>
       </div>
 
     </section>
@@ -510,13 +532,7 @@ const turnLabel = computed(() => {
                 :class="{ ok: aligned }"
               />
 
-              <text
-                x="110"
-                y="44"
-                class="kaaba"
-              >
-                🕋
-              </text>
+              <g class="kaaba" transform="translate(110 40)"><rect x="-9" y="-9" width="18" height="18" rx="2" fill="#111" /><rect x="-9" y="-4" width="18" height="3.5" fill="#d9a441" /></g>
 
             </g>
 
@@ -584,7 +600,7 @@ const turnLabel = computed(() => {
           class="btn primary compass-button"
           @click="startCompass"
         >
-          🧭 Aktifkan kompas HP
+          Aktifkan kompas HP
         </button>
 
         <button
@@ -607,7 +623,7 @@ const turnLabel = computed(() => {
       >
 
         <span>
-          {{ heading === null ? '⚠️' : '🧭' }}
+          {{ heading === null ? '!' : '' }}
         </span>
 
         {{ sensorMsg }}
@@ -642,7 +658,8 @@ const turnLabel = computed(() => {
     <p class="muted note">
       Arah dihitung dari koordinat Anda menuju Ka'bah
       (21.4225°N, 39.8262°E) terhadap utara sejati.
-      Sensor kompas HP dapat meleset beberapa derajat.
+      Kompas HP membaca utara magnetik, jadi bisa meleset beberapa derajat
+      (selisihnya kecil di Indonesia). Letakkan HP mendatar saat memakai kompas.
       Jauhkan perangkat dari benda logam atau magnet.
     </p>
 
@@ -673,7 +690,7 @@ const turnLabel = computed(() => {
 .btn {
   min-height: 46px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-sm);
   cursor: pointer;
   font: inherit;
   border: 1px solid var(--border, #e2e7e5);
@@ -722,7 +739,7 @@ const turnLabel = computed(() => {
 
 .manual-panel {
   padding: 16px;
-  border-radius: 16px;
+  border-radius: var(--r-md);
   border: 1px solid var(--border, #e2e7e5);
   background: var(--surface, #f4f6f5);
   animation: slideDown .2s ease;
@@ -751,17 +768,7 @@ const turnLabel = computed(() => {
   color: var(--muted, #62716c);
 }
 
-.manual-form input {
-  width: 100%;
-  box-sizing: border-box;
-  height: 46px;
-  padding: 0 12px;
-  font-size: 16px;
-  border-radius: 10px;
-  border: 1px solid var(--border, #e2e7e5);
-  background: var(--background, #fff);
-  color: var(--text, #17201e);
-}
+
 
 .calculate-button {
   grid-column: 1 / -1;
@@ -769,26 +776,11 @@ const turnLabel = computed(() => {
   font-weight: 600;
 }
 
-.example-button {
-  margin-top: 10px;
-  border: none;
-  background: none;
-  color: var(--primary, #0f766e);
-  cursor: pointer;
-  font-size: .85rem;
-  padding: 4px 0;
-}
+
 
 /* ERROR */
 
-.error {
-  color: var(--error, #b42318);
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #fee2e2;
-  font-size: .9rem;
-  margin: 12px 0;
-}
+
 
 /* HASIL ARAH */
 
@@ -924,7 +916,7 @@ const turnLabel = computed(() => {
   gap: 8px;
   margin: 12px auto;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: var(--r-sm);
   background: var(--primary-soft, #e3f1ec);
   color: var(--primary, #0f766e);
   text-align: center;
@@ -963,7 +955,7 @@ const turnLabel = computed(() => {
   gap: 8px;
   margin: 12px auto;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: var(--r-sm);
   background: var(--primary-soft, #e3f1ec);
   color: var(--primary, #0f766e);
   font-size: .85rem;

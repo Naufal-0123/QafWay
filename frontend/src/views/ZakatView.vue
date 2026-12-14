@@ -1,11 +1,12 @@
 <script setup>
 import { ref, reactive, computed, watch } from 'vue'
 import MoneyInput from '../components/MoneyInput.vue'
+import { readJSON, writeJSON } from '../utils/storage'
 
-/* ---------- Konstanta (ketentuan syariat / BAZNAS) ---------- */
+/* ---------- Konstanta (ketentuan syariat; periksa angka resmi terbaru sebelum dipakai) ---------- */
 const RATE = 0.025 // 2,5%
 const NISAB_EMAS_GRAM = 85 // nisab emas
-const NISAB_BERAS_KG = 524 // 653 kg gabah ≈ 524 kg beras (acuan BAZNAS untuk zakat penghasilan)
+const NISAB_BERAS_KG = 524 // 653 kg gabah ≈ 524 kg beras (PMA No. 52 Tahun 2014)
 const FITRAH_KG = 2.5 // per jiwa (≈ 3,5 liter)
 
 const rupiah = (n) =>
@@ -15,24 +16,14 @@ const rupiah = (n) =>
 const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0)
 
 /* ---------- Harga acuan (disimpan lokal, diisi pengguna) ---------- */
-const STORE_KEY = 'qafway-zakat-prices'
+const STORE_KEY = 'qafway:zakat-prices'
 const prices = reactive({ emas: 0, beras: 0 })
-try {
-  const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}')
-  prices.emas = num(saved.emas)
-  prices.beras = num(saved.beras)
-} catch {
-  /* abaikan */
-}
+const savedPrices = readJSON(STORE_KEY, {})
+prices.emas = num(savedPrices.emas)
+prices.beras = num(savedPrices.beras)
 watch(
   prices,
-  () => {
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ emas: prices.emas, beras: prices.beras }))
-    } catch {
-      /* abaikan */
-    }
-  },
+  () => writeJSON(STORE_KEY, { emas: prices.emas, beras: prices.beras }),
   { deep: true },
 )
 
@@ -85,9 +76,9 @@ const incomeResult = computed(() => {
 
 <template>
   <div class="zakat">
-    <h1 class="title">Kalkulator Zakat</h1>
+    <h1>Kalkulator Zakat</h1>
 
-    <section class="card">
+    <section class="card stack">
       <h2>Harga acuan</h2>
       <p class="muted small">Isi sesuai harga terbaru di daerah Anda. Tersimpan di perangkat ini.</p>
       <label class="field">
@@ -100,14 +91,13 @@ const incomeResult = computed(() => {
       </label>
     </section>
 
-    <div class="tabs" role="tablist">
+    <div class="chips tabs" role="group" aria-label="Jenis zakat">
       <button
         v-for="t in tabs"
         :key="t.id"
-        role="tab"
-        class="tab"
+        class="chip"
         :class="{ on: tab === t.id }"
-        :aria-selected="tab === t.id"
+        :aria-pressed="tab === t.id"
         @click="tab = t.id"
       >
         {{ t.label }}
@@ -115,7 +105,7 @@ const incomeResult = computed(() => {
     </div>
 
     <!-- ===== MAAL ===== -->
-    <section v-if="tab === 'maal'" class="card">
+    <section v-if="tab === 'maal'" class="card stack">
       <p class="muted small">
         Wajib jika total harta bersih mencapai nisab ({{ NISAB_EMAS_GRAM }} gram emas) dan sudah dimiliki
         selama satu tahun (haul). Kadar 2,5%.
@@ -123,7 +113,7 @@ const incomeResult = computed(() => {
       <label class="field">Uang tunai, tabungan, deposito<MoneyInput v-model="maal.tunai" /></label>
       <label class="field">
         Emas yang disimpan (gram)
-        <input v-model.number="maal.emasGram" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0" />
+        <input v-model.number="maal.emasGram" class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0" />
       </label>
       <label class="field">Saham, reksa dana, investasi lain<MoneyInput v-model="maal.investasi" /></label>
       <label class="field">Piutang yang pasti kembali<MoneyInput v-model="maal.piutang" /></label>
@@ -134,7 +124,7 @@ const incomeResult = computed(() => {
       <div class="result" :class="{ ok: maalResult.wajib }">
         <div class="row"><span>Harta bersih</span><strong>{{ rupiah(maalResult.neto) }}</strong></div>
         <div class="row">
-          <span>Nisab</span><strong>{{ maalResult.ready ? rupiah(maalResult.nisab) : '—' }}</strong>
+          <span>Nisab</span><strong>{{ maalResult.ready ? rupiah(maalResult.nisab) : '-' }}</strong>
         </div>
         <p v-if="!maalResult.ready" class="hint">Isi harga emas di atas untuk menghitung nisab.</p>
         <p v-else-if="!maal.haul" class="hint">Belum wajib: harta belum mencapai satu tahun.</p>
@@ -147,10 +137,12 @@ const incomeResult = computed(() => {
     </section>
 
     <!-- ===== PENGHASILAN ===== -->
-    <section v-else-if="tab === 'penghasilan'" class="card">
+    <section v-else-if="tab === 'penghasilan'" class="card stack">
       <p class="muted small">
         Dihitung dari penghasilan bulanan. Wajib jika penghasilan bersih sebulan mencapai nisab tahunan dibagi 12.
-        Kadar 2,5%.
+        Kadar 2,5%. Sebagai pembanding, BAZNAS menetapkan nisab penghasilan 2026 senilai 85 gram emas
+        (Rp7.640.144 per bulan, Keputusan Ketua BAZNAS No. 15 Tahun 2026); BAZNAS memakai harga emas 14 karat,
+        jadi isi harga emas yang sesuai.
       </p>
       <label class="field">Gaji / penghasilan per bulan<MoneyInput v-model="income.gaji" /></label>
       <label class="field">Penghasilan lain per bulan (bonus, usaha sampingan)<MoneyInput v-model="income.lain" /></label>
@@ -159,7 +151,7 @@ const incomeResult = computed(() => {
         Dasar nisab
         <select v-model="income.basis">
           <option value="emas">Emas ({{ NISAB_EMAS_GRAM }} gram)</option>
-          <option value="beras">Beras ({{ NISAB_BERAS_KG }} kg, acuan BAZNAS)</option>
+          <option value="beras">Beras ({{ NISAB_BERAS_KG }} kg, PMA 52/2014)</option>
         </select>
       </label>
 
@@ -167,7 +159,7 @@ const incomeResult = computed(() => {
         <div class="row"><span>Penghasilan bersih / bulan</span><strong>{{ rupiah(incomeResult.neto) }}</strong></div>
         <div class="row">
           <span>Nisab / bulan</span
-          ><strong>{{ incomeResult.ready ? rupiah(incomeResult.nisabBulan) : '—' }}</strong>
+          ><strong>{{ incomeResult.ready ? rupiah(incomeResult.nisabBulan) : '-' }}</strong>
         </div>
         <p v-if="!incomeResult.ready" class="hint">
           Isi harga {{ income.basis === 'emas' ? 'emas' : 'beras' }} di atas untuk menghitung nisab.
@@ -181,17 +173,17 @@ const incomeResult = computed(() => {
     </section>
 
     <!-- ===== FITRAH ===== -->
-    <section v-else class="card">
+    <section v-else class="card stack">
       <p class="muted small">
         Zakat fitrah wajib bagi setiap jiwa: {{ FITRAH_KG }} kg beras (± 3,5 liter), ditunaikan sebelum sholat Idulfitri.
       </p>
       <label class="field">
         Jumlah jiwa
-        <input v-model.number="fitrah.jiwa" type="number" min="1" step="1" inputmode="numeric" />
+        <input v-model.number="fitrah.jiwa" class="input" type="number" min="1" step="1" inputmode="numeric" />
       </label>
 
       <div class="result" :class="{ ok: fitrahResult.ready }">
-        <div class="row"><span>Dalam bentuk beras</span><strong>{{ fitrahResult.kg }} kg</strong></div>
+        <div class="row"><span>Dalam bentuk beras</span><strong>{{ fitrahResult.kg.toLocaleString('id-ID') }} kg</strong></div>
         <p v-if="!fitrahResult.ready" class="hint">Isi harga beras di atas untuk melihat nilai uangnya.</p>
         <template v-else>
           <p class="hint">Jika dibayar dengan uang:</p>
@@ -199,40 +191,38 @@ const incomeResult = computed(() => {
         </template>
       </div>
     </section>
+
+    <p class="muted note">
+      Hasil ini perkiraan untuk membantu Anda. Nisab dan harga acuan dapat berubah tiap tahun, jadi cocokkan
+      dengan pengumuman resmi BAZNAS atau Kemenag, dan tanyakan ke amil zakat terpercaya bila ragu.
+    </p>
   </div>
 </template>
 
 <style scoped>
 .zakat { max-width: 900px; margin: 0 auto; }
-.title { margin: 8px 0 12px; font-size: 1.5rem; }
+
 h2 { font-size: 1.05rem; margin: 0 0 4px; }
-.muted { color: var(--muted, #62716c); }
+
 .small { font-size: .85rem; margin: 0; }
+.stack { display: grid; gap: 12px; padding: 14px; }
+.tabs { margin: 14px 0; flex-wrap: wrap; }
 .note { font-size: .8rem; margin-top: 18px; }
 
-.card {
-  margin-top: 14px; padding: 14px; border-radius: 14px; display: grid; gap: 12px;
-  border: 1px solid var(--border, #e2e7e5); background: var(--surface, #f4f6f5);
-}
-.field { display: grid; gap: 4px; font-size: .85rem; color: var(--muted, #62716c); min-width: 0; }
-.field input[type='number'] {
-  height: 46px; padding: 0 12px; font-size: 16px; border-radius: 10px; min-width: 0; box-sizing: border-box;
-  border: 1px solid var(--border, #e2e7e5); background: var(--bg, #fff); color: var(--text, #17201e);
-}
-.field input[type='number']:focus { outline: none; border-color: var(--primary, #0f766e); box-shadow: 0 0 0 3px var(--primary-soft, #dcefea); }
+
+.field { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); min-width: 0; }
+
+
 .field select { width: 100%; margin: 0; }
 .check { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
 
-.tabs { display: flex; gap: 6px; margin-top: 14px; overflow-x: auto; }
-.tab {
-  flex: 1 0 auto; min-height: 42px; padding: 0 14px; border-radius: 999px; cursor: pointer; font: inherit;
-  border: 1px solid var(--border, #e2e7e5); background: var(--surface, #f4f6f5); color: var(--text, #17201e);
-}
-.tab.on { background: var(--primary, #0f766e); border-color: var(--primary, #0f766e); color: var(--on-primary, #fff); }
 
-.result { padding: 14px; border-radius: 12px; background: var(--bg, #fff); border: 1px solid var(--border, #e2e7e5); }
-.result.ok { background: var(--primary-soft, #dcefea); border-color: var(--primary, #0f766e); }
+
+
+
+.result { padding: 14px; border-radius: var(--r-sm); background: var(--bg); border: 1px solid var(--border); }
+.result.ok { background: var(--primary-soft); border-color: var(--primary); }
 .row { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 4px 0; font-size: .92rem; }
-.hint { margin: 8px 0 0; font-size: .88rem; color: var(--muted, #62716c); }
-.big { margin: 2px 0 0; font-size: 1.7rem; font-weight: 700; color: var(--primary, #0f766e); }
+.hint { margin: 8px 0 0; font-size: .88rem; color: var(--muted); }
+.big { margin: 2px 0 0; font-size: 1.7rem; font-weight: 700; color: var(--primary); }
 </style>

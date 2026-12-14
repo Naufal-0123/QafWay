@@ -1,5 +1,8 @@
 <script setup>
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import Icon from '../components/Icon.vue'
+import { computed, ref } from 'vue'
+import { matches } from '../utils/text'
+import { useDialog } from '../composables/useDialog'
 import { KISAH_NABI } from '../data/kisahNabi'
 
 const query = ref('')
@@ -10,14 +13,10 @@ const selected = computed(() =>
 )
 
 const filtered = computed(() => {
-  const q = query.value.trim().toLocaleLowerCase('id')
-
-  if (!q) return KISAH_NABI
+  if (!query.value.trim()) return KISAH_NABI
 
   return KISAH_NABI.filter((n) =>
-    `${n.no} ${n.nama} ${n.ringkasan} ${n.kisah} ${n.referensi}`
-      .toLocaleLowerCase('id')
-      .includes(q)
+    matches(`${n.no} ${n.nama} ${n.ringkasan} ${n.kisah} ${n.referensi}`, query.value)
   )
 })
 
@@ -49,29 +48,6 @@ const arabicNames = {
   25: 'محمد'
 }
 
-/*
- * URL ilustrasi statis.
- * Gambar berupa lanskap dan suasana,
- * bukan penggambaran nabi.
- */
-const landscapeImages = [
-  'photo-1509316785289-025f5b846b35',
-  'photo-1470770841072-f978cf4d019e',
-  'photo-1500530855697-b586d89ba3ee',
-  'photo-1501785888041-af3ef285b470',
-  'photo-1464822759023-fed622ff2c3b',
-  'photo-1472396961693-142e6e269027',
-  'photo-1519681393784-d120267933ba',
-  'photo-1470252649378-9c29740c9fa8'
-]
-
-function illustrationUrl(n, width = 1200, height = 800) {
-  const photo =
-    landscapeImages[(Number(n.no) - 1) % landscapeImages.length]
-
-  return `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=${width}&h=${height}&q=82`
-}
-
 function open(no) {
   selectedNo.value = no
 }
@@ -93,24 +69,8 @@ function step(delta) {
   selectedNo.value = KISAH_NABI[nextIndex].no
 }
 
-/* Mengunci scroll halaman saat modal dibuka */
-let previousBodyOverflow = ''
-
-watch(
-  () => selectedNo.value !== null,
-  (isOpen) => {
-    if (isOpen) {
-      previousBodyOverflow = document.body.style.overflow
-      document.body.style.overflow = 'hidden'
-    } else {
-      document.body.style.overflow = previousBodyOverflow
-    }
-  }
-)
-
-onBeforeUnmount(() => {
-  document.body.style.overflow = previousBodyOverflow
-})
+// Escape, kunci scroll, jebakan fokus, dan fokus kembali ke kartu pemicu
+useDialog(() => selectedNo.value !== null, close)
 </script>
 
 <template>
@@ -143,7 +103,7 @@ onBeforeUnmount(() => {
         aria-label="Hapus pencarian"
         @click="query = ''"
       >
-        ✕
+        <Icon name="x" />
       </button>
     </div>
 
@@ -225,18 +185,13 @@ onBeforeUnmount(() => {
           aria-label="Tutup"
           @click="close"
         >
-          ✕
+          <Icon name="x" />
         </button>
 
         <!-- HERO IMAGE -->
         <div class="kisah-hero">
-          <img
-            :src="illustrationUrl(selected)"
-            :alt="`Ilustrasi suasana kisah ${selected.nama}`"
-            loading="lazy"
-          />
-
           <div class="hero-overlay">
+            <span class="hero-ar" dir="rtl" lang="ar" aria-hidden="true">{{ arabicNames[selected.no] }}</span>
             <span class="hero-label">
               Kisah Nabi ke-{{ selected.no }} dari 25
             </span>
@@ -263,7 +218,7 @@ onBeforeUnmount(() => {
 
         <!-- KISAH -->
         <h3 class="section-title">
-          📖 Kisah
+          Kisah
         </h3>
 
         <div class="story-text">
@@ -272,7 +227,7 @@ onBeforeUnmount(() => {
 
         <!-- HIKMAH -->
         <h3 class="section-title">
-          ✨ Hikmah yang dapat dipetik
+          Hikmah yang dapat dipetik
         </h3>
 
         <ul class="lessons">
@@ -286,7 +241,7 @@ onBeforeUnmount(() => {
 
         <!-- REFERENSI -->
         <h3 class="section-title">
-          📚 Rujukan Al-Qur’an
+          Rujukan Al-Qur’an
         </h3>
 
         <div class="references">
@@ -300,7 +255,7 @@ onBeforeUnmount(() => {
             class="btn"
             @click="step(-1)"
           >
-            ← Sebelumnya
+            <Icon name="chevron-left" /> Sebelumnya
           </button>
 
           <button
@@ -316,7 +271,7 @@ onBeforeUnmount(() => {
             class="btn"
             @click="step(1)"
           >
-            Berikutnya →
+            Berikutnya <Icon name="chevron-right" />
           </button>
         </div>
 
@@ -511,7 +466,7 @@ onBeforeUnmount(() => {
   -ms-overflow-style: none;
 
   border: 1px solid var(--border);
-  border-radius: 22px;
+  border-radius: var(--r-lg);
 
   padding: 0 1.15rem 1.2rem;
 }
@@ -540,8 +495,8 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 50%;
 
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
 
   background: rgba(255, 255, 255, .9);
   color: #514735;
@@ -568,14 +523,14 @@ onBeforeUnmount(() => {
 
   border-radius: 21px 21px 0 0;
 
-  background: var(--primary-soft);
+  background: linear-gradient(135deg, var(--hero), var(--hero-2));
 }
 
-.kisah-hero img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.hero-ar {
+  font-family: var(--arab-font);
+  font-size: 2.6rem;
+  line-height: 1.6;
+  margin-bottom: .2rem;
 }
 
 .hero-overlay {
@@ -588,13 +543,7 @@ onBeforeUnmount(() => {
 
   padding: 1.2rem;
 
-  color: white;
-
-  background: linear-gradient(
-    to top,
-    rgba(0, 0, 0, .65),
-    transparent 75%
-  );
+  color: var(--on-hero);
 }
 
 .hero-label {
@@ -632,7 +581,7 @@ onBeforeUnmount(() => {
   padding: .9rem;
 
   background: var(--primary-soft);
-  border-radius: 14px;
+  border-radius: var(--r-md);
 
   line-height: 1.7;
 
@@ -695,7 +644,7 @@ onBeforeUnmount(() => {
 
 .references {
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-sm);
 
   padding: .9rem;
   margin: .3rem 0;
@@ -762,7 +711,7 @@ onBeforeUnmount(() => {
 
     padding: 0 .85rem .9rem;
 
-    border-radius: 17px;
+    border-radius: var(--r-md);
   }
 
   .kisah-hero {

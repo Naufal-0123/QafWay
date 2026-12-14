@@ -1,4 +1,6 @@
 <script setup>
+import Icon from '../components/Icon.vue'
+import { dateKey } from "../utils/dates";
 import { ref, computed, watch, onMounted } from "vue";
 import { getCalendar, getToday } from "../api/hijri";
 import { getFastingMonth } from "../api/fasting";
@@ -41,11 +43,26 @@ const error = ref("");
 // State penampung bulan tambahan untuk kalkulasi "puasa sunnah berikutnya"
 const allFastingMonths = ref({});
 
-const pad = (n) => String(n).padStart(2, '0')
-const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const fmt = dateKey
 const todayStr = fmt(now)
 
+let requestId = 0;
+const longDate = (iso) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${monthNames[m - 1]} ${y}`;
+};
+const dayLabel = (d) =>
+  [
+    longDate(d.gregorian),
+    `${d.hijri.day} ${d.hijri.monthName} ${d.hijri.year} H`,
+    d.events.length ? d.events.join(", ") : "",
+    getFastingInfo(d.gregorian) ? "puasa sunnah" : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
 async function load() {
+  const token = ++requestId;
   loading.value = true;
   error.value = "";
   try {
@@ -53,7 +70,8 @@ async function load() {
       getCalendar(year.value, month.value),
       getFastingMonth(year.value, month.value).catch(() => ({ days: [] }))
     ]);
-    
+    if (token !== requestId) return; // respons usang (pengguna sudah pindah bulan)
+
     days.value = calData.days;
     fastingDays.value = fastingData.days || [];
     allFastingMonths.value[`${year.value}-${month.value}`] = fastingData.days || [];
@@ -67,11 +85,12 @@ async function load() {
       }).catch(() => {});
     }
   } catch (e) {
+    if (token !== requestId) return;
     error.value = e.message;
     days.value = [];
     fastingDays.value = [];
   } finally {
-    loading.value = false;
+    if (token === requestId) loading.value = false;
   }
 }
 
@@ -169,18 +188,16 @@ const nextLabel = computed(() => {
   if (n === 1) return 'Besok'
   return `${n} hari lagi`
 })
-
-const dayNum = (d) => Number(d.gregorian.slice(8))
 </script>
 
 <template>
   <h1>Kalender Hijriyah &amp; Puasa Sunnah</h1>
 
   <!-- Kartu Puasa Sunnah Berikutnya (Dipindah dari FastingView) -->
-  <section v-if="nextFasting" class="next-card">
-    <span class="label">Puasa sunnah berikutnya · {{ nextLabel }}</span>
+  <section v-if="nextFasting" class="banner next-card">
+    <span class="label">Puasa sunnah berikutnya, {{ nextLabel }}</span>
     <strong class="next-name">{{ nextFasting.kinds.filter((k) => k.key !== 'ramadhan').map((k) => k.label).join(' + ') }}</strong>
-    <span class="next-date">{{ nextFasting.weekday }}, {{ dayNum(nextFasting) }} {{ monthNames[Number(nextFasting.gregorian.slice(5, 7)) - 1] }} · {{ nextFasting.hijri.day }} {{ nextFasting.hijri.monthName }} {{ nextFasting.hijri.year }} H</span>
+    <span class="next-date">{{ nextFasting.weekday }}, {{ longDate(nextFasting.gregorian) }} ({{ nextFasting.hijri.day }} {{ nextFasting.hijri.monthName }} {{ nextFasting.hijri.year }} H)</span>
   </section>
 
   <!-- Tombol Pengingat Puasa Sunnah -->
@@ -196,7 +213,7 @@ const dayNum = (d) => Number(d.gregorian.slice(8))
       <span>
         {{ today.hijri.day }} {{ today.hijri.monthName }}
         {{ today.hijri.year }} H
-        <small class="muted">({{ today.gregorian }})</small>
+        <small class="muted">({{ longDate(today.gregorian) }})</small>
       </span>
     </div>
     <button class="btn primary" @click="goToday">Ke hari ini</button>
@@ -204,19 +221,22 @@ const dayNum = (d) => Number(d.gregorian.slice(8))
 
   <div class="cal-head">
     <button class="btn" aria-label="Bulan sebelumnya" @click="shift(-1)">
-      ‹
+      <Icon name="chevron-left" />
     </button>
     <div class="cal-title">
       <strong>{{ monthNames[month - 1] }} {{ year }}</strong>
       <small class="muted">{{ hijriRange }}</small>
     </div>
     <button class="btn" aria-label="Bulan berikutnya" @click="shift(1)">
-      ›
+      <Icon name="chevron-right" />
     </button>
   </div>
 
-  <p v-if="error" class="error">{{ error }}</p>
-  <p v-else-if="loading" class="muted" aria-busy="true">Memuat…</p>
+  <div v-if="error" class="error" role="alert">
+    <span>{{ error }}</span>
+    <button class="btn" @click="load">Coba lagi</button>
+  </div>
+  <div v-else-if="loading" class="card skeleton cal-skeleton" aria-busy="true" aria-label="Memuat kalender"></div>
 
   <div v-else class="cal-grid">
     <div v-for="w in weekdays" :key="w" class="cal-weekday">
@@ -229,27 +249,29 @@ const dayNum = (d) => Number(d.gregorian.slice(8))
       class="cal-day"
       :class="{
         event: d.events.length,
-        'has-fasting': getFastingInfo(d.gregorian),
         today: today && d.gregorian === today.gregorian,
         selected: active && d.gregorian === active.gregorian,
       }"
       :aria-pressed="!!active && d.gregorian === active.gregorian"
+      :aria-label="dayLabel(d)"
       @click="selected = d.gregorian"
     >
       <span class="greg">{{ Number(d.gregorian.slice(8)) }}</span>
       <span class="hij">
         {{ d.hijri.day === 1 ? `1 ${d.hijri.monthName}` : d.hijri.day }}
       </span>
-      <span v-if="getFastingInfo(d.gregorian)" class="fasting-dash" title="Jadwal puasa sunnah"></span>
+      <span v-if="getFastingInfo(d.gregorian)" class="fasting-dash" aria-hidden="true"></span>
     </button>
   </div>
 
+  <p class="muted accuracy-note">
+    Tanggal Hijriyah dihitung dengan metode tabular, sehingga bisa berbeda satu hari dari penetapan
+    resmi Kemenag. Untuk awal Ramadan, Idul Fitri, dan Idul Adha, ikuti pengumuman pemerintah.
+  </p>
+
   <!-- Detail Tanggal Terpilih -->
   <section v-if="active" class="card detail" aria-live="polite">
-    <h3>
-      {{ active.weekday }}, {{ Number(active.gregorian.slice(8)) }}
-      {{ monthNames[month - 1] }} {{ year }}
-    </h3>
+    <h2 class="card-title">{{ active.weekday }}, {{ longDate(active.gregorian) }}</h2>
     <p style="margin: 0">
       {{ active.hijri.day }} {{ active.hijri.monthName }}
       {{ active.hijri.year }} H
@@ -276,15 +298,12 @@ const dayNum = (d) => Number(d.gregorian.slice(8))
   </section>
 
   <section v-if="events.length" class="card">
-    <h3>Hari besar bulan ini</h3>
+    <h2 class="card-title">Hari besar bulan ini</h2>
     <ul class="events">
       <li v-for="d in events" :key="d.gregorian">
         <button @click="selected = d.gregorian">
-          <strong
-            >{{ Number(d.gregorian.slice(8)) }}
-            {{ monthNames[month - 1] }}</strong
-          >
-          — {{ d.events.join(", ") }}
+          <strong>{{ Number(d.gregorian.slice(8)) }} {{ monthNames[month - 1] }}</strong>:
+          {{ d.events.join(", ") }}
           <small class="muted"
             >({{ d.hijri.day }} {{ d.hijri.monthName }})</small
           >
@@ -293,27 +312,9 @@ const dayNum = (d) => Number(d.gregorian.slice(8))
     </ul>
   </section>
 
-  <!-- Keterangan jenis puasa (gaya tombol sama dengan "Jadwal sebulan" di Jadwal Sholat) -->
+  <!-- Keterangan jenis puasa -->
   <details class="month">
-    <summary class="month-toggle">
-      <span class="month-toggle-content">
-        <span class="month-icon" aria-hidden="true">📖</span>
-        <span>Keterangan jenis puasa</span>
-      </span>
-
-      <span class="month-arrow" aria-hidden="true">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="m9 18 6-6-6-6" />
-        </svg>
-      </span>
-    </summary>
+    <summary class="disclosure">Keterangan jenis puasa</summary>
 
     <ul class="card guide-list">
       <li><strong>Senin dan Kamis</strong>: setiap pekan.</li>
@@ -327,64 +328,23 @@ const dayNum = (d) => Number(d.gregorian.slice(8))
 </template>
 
 <style scoped>
-.cal-day {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 56px;
-  padding: 6px 2px;
-  background: var(--surface, #f4f6f5);
-  border: 1px solid var(--border, #e2e7e5);
-  border-radius: 12px;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-  transition: all 0.2s;
-}
-.cal-day:hover {
-  border-color: var(--primary, #0f766e);
-}
-.cal-day.today {
-  border-color: var(--primary, #0f766e);
-  font-weight: bold;
-}
+
+
+
 /* Sel terpilih memakai hijau muda yang sama dengan baris hari ini pada tabel Jadwal Sholat */
-.cal-day.selected {
-  background: var(--primary-soft, #dcf1ed) !important;
-  border-color: var(--primary, #0f766e);
-  color: var(--text, #17201e) !important;
-}
-.cal-day.selected .greg {
-  color: var(--text, #17201e);
-}
-.cal-day.selected .muted,
-.cal-day.selected .hij {
-  color: var(--muted, #62716c);
-}
+
+
+
 
 /* Styling Kartu Puasa Sunnah Berikutnya */
-.next-card {
-  display: grid; gap: 2px; padding: 18px; border-radius: 16px;
-  background: var(--primary, #0f766e); color: var(--on-primary, #fff);
-  margin-bottom: 1rem;
-}
-.next-card .label { font-size: .8rem; opacity: .85; text-transform: uppercase; letter-spacing: .04em; }
+
+
 .next-name { font-size: 1.35rem; line-height: 1.3; }
 .next-date { opacity: .92; font-size: .95rem; }
 
 /* Garis penanda puasa berbentuk pill rapi di bawah teks */
-.fasting-dash {
-  width: 12px;
-  height: 2px;
-  background-color: var(--primary, #0f766e);
-  border-radius: 999px;
-  opacity: 0.85;
-}
-.cal-day.selected .fasting-dash {
-  opacity: 1;
-}
+
+
 
 /* Styling Chip Puasa di Bagian Detail */
 .active-fasting-info {
@@ -400,7 +360,7 @@ const dayNum = (d) => Number(d.gregorian.slice(8))
 .f-chip {
   font-size: 0.78rem;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--primary-soft, #dcf1ed);
   color: var(--primary, #0f766e);
   font-weight: 600;
@@ -416,8 +376,8 @@ const dayNum = (d) => Number(d.gregorian.slice(8))
 
 /* Navigasi bulan: ukuran tombol sama dengan Jadwal Sholat */
 .cal-head button {
-  min-width: 42px;
-  min-height: 42px;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 /* Tombol keterangan puasa: gaya sama dengan tombol "Jadwal sebulan" di Jadwal Sholat */
@@ -425,98 +385,28 @@ const dayNum = (d) => Number(d.gregorian.slice(8))
   margin-top: 1.2rem;
 }
 
-.month-toggle {
-  cursor: pointer;
-  list-style: none;
-  width: 100%;
-  min-height: 50px;
-  box-sizing: border-box;
 
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .8rem;
 
-  padding: .8rem 1rem;
 
-  background: var(--primary);
-  color: var(--on-primary, #ffffff);
 
-  border: 1px solid var(--primary);
-  border-radius: 14px;
 
-  font-weight: 700;
-  font-size: 1rem;
 
-  box-shadow: 0 3px 8px rgba(0, 0, 0, .12);
 
-  transition:
-    background .2s ease,
-    transform .2s ease,
-    box-shadow .2s ease;
-}
 
-.month-toggle::-webkit-details-marker {
-  display: none;
-}
 
-.month-toggle::marker {
-  content: '';
-}
 
-.month-toggle-content {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .65rem;
-  flex: 1;
-}
 
-.month-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-}
 
-.month-arrow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 
-  width: 28px;
-  height: 28px;
-
-  border-radius: 50%;
-  background: rgba(255, 255, 255, .12);
-
-  transition: transform .2s ease;
-}
-
-.month-arrow svg {
-  width: 18px;
-  height: 18px;
-}
 
 /* Saat dibuka, panah berputar ke bawah */
-.month[open] .month-arrow {
-  transform: rotate(90deg);
-}
 
-.month-toggle:hover {
-  filter: brightness(.92);
-  transform: translateY(-1px);
-  box-shadow: 0 5px 12px rgba(0, 0, 0, .16);
-}
 
-.month-toggle:active {
-  transform: scale(.98);
-}
 
-.month-toggle:focus-visible {
-  outline: 3px solid var(--primary-soft);
-  outline-offset: 3px;
-}
+
+
+
+
 
 /* Daftar keterangan: kartu biasa yang mengikuti tema (tidak lagi memakai warna tetap) */
 .guide-list {
@@ -524,4 +414,7 @@ const dayNum = (d) => Number(d.gregorian.slice(8))
   padding: 1rem 1.2rem 1rem 2.2rem;
   line-height: 1.65;
 }
+
+.cal-skeleton { height: 340px; margin: 0 0 1rem; }
+.accuracy-note { font-size: .82rem; margin: .8rem 0; }
 </style>

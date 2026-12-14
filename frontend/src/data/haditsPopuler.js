@@ -1,3 +1,6 @@
+// Daftar rujukan hadits populer (kitab + nomor); teks diambil dari API sumber saat dibuka.
+// Setiap entri harus dicocokkan dengan teks sumbernya sebelum ditambahkan. Entri yang nomor, judul,
+// atau perawinya belum bisa dipastikan sengaja dikeluarkan (pop-10, 11, 12, 20, 23, 28, 29).
 export const HADITS_POPULER = [
   {
     id: "pop-1",
@@ -18,7 +21,7 @@ export const HADITS_POPULER = [
     judul: "Berkata Baik atau Diam",
     perawi: "Abu Hurairah رضي الله عنه",
     kitab: "bukhari",
-    nomor: 15,
+    nomor: 6018,
   },
   {
     id: "pop-4",
@@ -33,13 +36,6 @@ export const HADITS_POPULER = [
     perawi: "Abu Hurairah رضي الله عنه",
     kitab: "bukhari",
     nomor: 6116,
-  },
-  {
-    id: "pop-6",
-    judul: "Keutamaan Akhlak yang Baik",
-    perawi: "Abu Hurairah رضي الله عنه",
-    kitab: "bukhari",
-    nomor: 6018,
   },
   {
     id: "pop-7",
@@ -61,27 +57,6 @@ export const HADITS_POPULER = [
     perawi: "Abu Hurairah رضي الله عنه",
     kitab: "bukhari",
     nomor: 6502,
-  },
-  {
-    id: "pop-10",
-    judul: "Allah Mencintai Hamba yang Mendekat",
-    perawi: "Abu Hurairah رضي الله عنه",
-    kitab: "bukhari",
-    nomor: 6505,
-  },
-  {
-    id: "pop-11",
-    judul: "Memusuhi Wali Allah",
-    perawi: "Abu Hurairah رضي الله عنه",
-    kitab: "bukhari",
-    nomor: 6504,
-  },
-  {
-    id: "pop-12",
-    judul: "Bersikap Lembut",
-    perawi: "Aisyah رضي الله عنها",
-    kitab: "bukhari",
-    nomor: 6033,
   },
   {
     id: "pop-13",
@@ -134,13 +109,6 @@ export const HADITS_POPULER = [
     nomor: 45,
   },
   {
-    id: "pop-20",
-    judul: "Sedekah dan Berbagai Kebaikan",
-    perawi: "Abu Dzar رضي الله عنه",
-    kitab: "muslim",
-    nomor: 1009,
-  },
-  {
     id: "pop-21",
     judul: "Allah Maha Baik",
     perawi: "Abu Hurairah رضي الله عنه",
@@ -153,13 +121,6 @@ export const HADITS_POPULER = [
     perawi: "Abu Hurairah رضي الله عنه",
     kitab: "muslim",
     nomor: 2699,
-  },
-  {
-    id: "pop-23",
-    judul: "Kasih Sayang kepada Sesama",
-    perawi: "Jarir bin Abdullah رضي الله عنه",
-    kitab: "muslim",
-    nomor: 2586,
   },
   {
     id: "pop-24",
@@ -188,20 +149,6 @@ export const HADITS_POPULER = [
     perawi: "Umar bin Al-Khaththab رضي الله عنه",
     kitab: "muslim",
     nomor: 1907,
-  },
-  {
-    id: "pop-28",
-    judul: "Tidak Menyakiti Sesama Muslim",
-    perawi: "Abu Hurairah رضي الله عنه",
-    kitab: "muslim",
-    nomor: 40,
-  },
-  {
-    id: "pop-29",
-    judul: "Allah Mengampuni Hamba-Nya",
-    perawi: "Abu Hurairah رضي الله عنه",
-    kitab: "muslim",
-    nomor: 42,
   },
   {
     id: "pop-30",

@@ -1,113 +1,44 @@
 import { createRouter, createWebHistory } from "vue-router";
 
-import SurahList from "../views/SurahList.vue";
-import SurahDetail from "../views/SurahDetail.vue";
-import HijriCalendar from "../views/HijriCalendar.vue";
-import PrayerTimes from "../views/PrayerTimes.vue";
-import TafsirView from "../views/TafsirView.vue";
-import DoaList from "../views/DoaList.vue";
-import QiblaView from "../views/QiblaView.vue";
-import TilawahView from "../views/TilawahView.vue";
-import MenuView from "../views/MenuView.vue";
-import DzikirView from "../views/DzikirView.vue";
-import ZakatView from "../views/ZakatView.vue";
-import AsmaulHusnaView from "../views/AsmaulHusnaView.vue";
-import KisahNabiView from "../views/KisahNabiView.vue";
-import HaditsView from "../views/HaditsView.vue";
+// Semua halaman dimuat lazy: bundle awal hanya berisi daftar surah + kerangka aplikasi.
+const route = (path, name, loader, title) => ({ path, name, component: loader, meta: { title } });
 
-export default createRouter({
+const router = createRouter({
   history: createWebHistory(),
 
   routes: [
-    // Menu utama
-    {
-      path: "/",
-      name: "surah-list",
-      component: SurahList,
-    },
-
-    {
-      path: "/surah/:nomor(\\d+)",
-      name: "surah-detail",
-      component: SurahDetail,
-    },
-
-    {
-      path: "/kalender",
-      name: "kalender",
-      component: HijriCalendar,
-    },
-
-    {
-      path: "/jadwal-sholat",
-      name: "jadwal-sholat",
-      component: PrayerTimes,
-    },
-
-    {
-      path: "/doa",
-      name: "doa",
-      component: DoaList,
-    },
-
-    // Sub halaman
-    {
-      path: "/surah/:nomor(\\d+)/tafsir",
-      name: "tafsir",
-      component: TafsirView,
-    },
-
-    // Menu lainnya
-    {
-      path: "/menu",
-      name: "menu",
-      component: MenuView,
-    },
-
-    {
-      path: "/kiblat",
-      name: "kiblat",
-      component: QiblaView,
-    },
-
-    {
-      path: "/tilawah",
-      name: "tilawah",
-      component: TilawahView,
-    },
-
-    {
-      path: "/dzikir",
-      name: "dzikir",
-      component: DzikirView,
-    },
-
-    {
-      path: "/zakat",
-      name: "zakat",
-      component: ZakatView,
-    },
-
-    {
-      path: "/asmaul-husna",
-      name: "asmaul-husna",
-      component: AsmaulHusnaView,
-    },
-
-    // Cerita 25 Nabi dan Rasul
-    {
-      path: "/kisah-nabi",
-      name: "kisah-nabi",
-      component: KisahNabiView,
-    },
-
-    // Hadits Arbain dan Hadits Populer
-    {
-      path: "/hadits",
-      name: "hadits",
-      component: HaditsView,
-    },
+    route("/", "surah-list", () => import("../views/SurahList.vue"), "Al-Qur’an"),
+    route("/surah/:nomor(\\d+)", "surah-detail", () => import("../views/SurahDetail.vue"), "Surah"),
+    route("/surah/:nomor(\\d+)/tafsir", "tafsir", () => import("../views/TafsirView.vue"), "Tafsir"),
+    route("/kalender", "kalender", () => import("../views/HijriCalendar.vue"), "Kalender Hijriyah"),
+    route("/jadwal-sholat", "jadwal-sholat", () => import("../views/PrayerTimes.vue"), "Jadwal Sholat"),
+    route("/doa", "doa", () => import("../views/DoaList.vue"), "Doa"),
+    route("/menu", "menu", () => import("../views/MenuView.vue"), "Lainnya"),
+    route("/kiblat", "kiblat", () => import("../views/QiblaView.vue"), "Arah Kiblat"),
+    route("/tilawah", "tilawah", () => import("../views/TilawahView.vue"), "Target Tilawah"),
+    route("/dzikir", "dzikir", () => import("../views/DzikirView.vue"), "Dzikir Pagi dan Petang"),
+    route("/zakat", "zakat", () => import("../views/ZakatView.vue"), "Kalkulator Zakat"),
+    route("/asmaul-husna", "asmaul-husna", () => import("../views/AsmaulHusnaView.vue"), "Asmaul Husna"),
+    route("/kisah-nabi", "kisah-nabi", () => import("../views/KisahNabiView.vue"), "Kisah 25 Nabi"),
+    route("/hadits", "hadits", () => import("../views/HaditsView.vue"), "Hadits"),
+    route("/:pathMatch(.*)*", "not-found", () => import("../views/NotFoundView.vue"), "Halaman tidak ditemukan"),
   ],
 
-  scrollBehavior: () => ({ top: 0 }),
+  // Tombol kembali mengembalikan posisi scroll; navigasi baru ke atas halaman.
+  // Perpindahan antar ayat (?ayah=) diatur sendiri oleh halaman surah.
+  scrollBehavior(to, from, saved) {
+    if (saved) return saved;
+    if (to.path === from.path) return false;
+    return { top: 0 };
+  },
 });
+
+router.afterEach((to, from) => {
+  document.title = to.meta.title ? `${to.meta.title} · QafWay` : "QafWay";
+  // Pembaca layar: pindahkan fokus ke konten saat berpindah halaman
+  if (to.path !== from.path) {
+    requestAnimationFrame(() => document.getElementById("main")?.focus({ preventScroll: true }));
+  }
+});
+
+export default router;

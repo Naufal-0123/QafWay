@@ -1,6 +1,7 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import AyahShareModal from './AyahShareModal.vue'
+import { useCopy } from '../utils/clipboard'
 
 const props = defineProps({
   ayah: { type: Object, required: true },
@@ -11,6 +12,7 @@ const props = defineProps({
   showTranslation: { type: Boolean, default: true },
   fontScale: { type: Number, default: 1 },
   isBookmarked: { type: Boolean, default: false },
+  highlight: { type: Boolean, default: false },
   // Mode tajwid: potongan teks berwarna; null = teks Arab biasa
   segments: { type: Array, default: null },
   rules: { type: Object, default: () => ({}) },
@@ -18,19 +20,14 @@ const props = defineProps({
 })
 const emit = defineEmits(['toggle', 'bookmark', 'pick-rule'])
 
-const copied = ref(false)
+const { copiedId, copy: doCopy } = useCopy(1500)
+const copied = computed(() => copiedId.value !== null)
 const showShareModal = ref(false) // State untuk memunculkan modal share gambar
 
-async function copy() {
+function copy() {
   const a = props.ayah
   const ref_ = props.surahName ? ` (QS. ${props.surahName}: ${a.nomorAyat})` : ''
-  try {
-    await navigator.clipboard.writeText(`${a.teksArab}\n\n${a.teksLatin}\n\n${a.teksIndonesia}${ref_}`)
-    copied.value = true
-    setTimeout(() => (copied.value = false), 1500)
-  } catch {
-    /* clipboard tidak tersedia */
-  }
+  doCopy('ayah', `${a.teksArab}\n\n${a.teksLatin}\n\n${a.teksIndonesia}${ref_}`)
 }
 
 // Ketuk huruf berwarna = pilih hukum tajwid (tidak memutar audio)
@@ -42,8 +39,8 @@ function onSegment(e, s) {
 </script>
 
 <template>
-  <!-- Seluruh kartu bisa diketuk untuk memutar/menjeda ayat -->
-  <article class="card ayah" :class="{ active: playing }" @click="emit('toggle')">
+  <!-- Seluruh kartu bisa diketuk untuk memutar/menjeda ayat; tombol putar di dalamnya adalah jalur keyboard -->
+  <article :id="`ayah-${ayah.nomorAyat}`" class="card ayah" :class="{ active: playing, 'highlight-target': highlight }" @click="emit('toggle')">
     <div class="ayah-head">
       <!-- Nomor ayat diposisikan ke kanan menggunakan flex-row-reverse -->
       <span class="num">{{ ayah.nomorAyat }}</span>
@@ -85,7 +82,7 @@ function onSegment(e, s) {
         <button
           class="btn icon-btn"
           :class="{ flash: copied }"
-          :data-label="copied ? 'Tersalin ✓' : 'Salin'"
+          :data-label="copied ? 'Tersalin' : 'Salin'"
           aria-label="Salin ayat"
           @click.stop="copy"
         >
@@ -110,7 +107,7 @@ function onSegment(e, s) {
       class="arab"
       dir="rtl"
       lang="ar"
-      :style="{ fontSize: `calc(clamp(1.6rem, 6.2vw, 2.1rem) * ${fontScale})` }"
+      :style="{ fontSize: `calc(var(--arab-size) * ${fontScale})` }"
     >
       <template v-if="segments">
         <span
@@ -142,7 +139,7 @@ function onSegment(e, s) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  flex-direction: row-reverse; /* Memastikan nomor di kanan dan tombol aksi di kiri */
+  flex-direction: row-reverse;
   margin-bottom: .8rem;
   gap: .5rem;
 }

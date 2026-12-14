@@ -1,15 +1,19 @@
 <script setup>
+import Icon from '../components/Icon.vue'
 import { ref, computed, onMounted } from 'vue'
 import { getDoaList } from '../api/doa'
+import { fold } from '../utils/text'
+import { useCopy } from '../utils/clipboard'
 
 const items = ref([])
 const loading = ref(true)
 const error = ref('')
 const query = ref('')
-const group = ref('')
 const openId = ref(null)
 
-onMounted(async () => {
+async function load() {
+  loading.value = true
+  error.value = ''
   try {
     const data = await getDoaList()
     items.value = data.items ?? []
@@ -18,61 +22,47 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
-})
-
-const groupOf = (d) => d.grup || 'Lainnya'
-
-const groups = computed(() => [...new Set(items.value.map(groupOf))].sort((a, b) => a.localeCompare(b, 'id')))
+}
+onMounted(load)
 
 const filtered = computed(() => {
-  const q = query.value.trim().toLowerCase()
-  return items.value.filter((d) => {
-    if (group.value && groupOf(d) !== group.value) return false
-    if (!q) return true
-    const hay = [d.nama, d.idn, d.tr, ...(d.tag ?? [])].join(' ').toLowerCase()
-    return hay.includes(q)
-  })
+  const q = fold(query.value)
+  if (!q) return items.value
+  return items.value.filter((d) => fold([d.nama, d.idn, d.tr, ...(d.tag ?? [])].join(' ')).includes(q))
 })
 
 const toggle = (id) => (openId.value = openId.value === id ? null : id)
 
-const copied = ref(null)
-async function copy(d) {
-  const text = [d.nama, d.ar, d.tr, d.idn].filter(Boolean).join('\n\n')
-  try {
-    await navigator.clipboard.writeText(text)
-    copied.value = d.id
-    setTimeout(() => (copied.value = null), 1800)
-  } catch {
-    /* clipboard tidak tersedia */
-  }
+const { copiedId: copied, copy: doCopy } = useCopy()
+function copy(d) {
+  doCopy(d.id, [d.nama, d.ar, d.tr, d.idn].filter(Boolean).join('\n\n'))
 }
 </script>
 
 <template>
   <div class="doa">
-    <h1>Doa &amp; Dzikir</h1>
+    <h1>Doa</h1>
 
-    <!-- Bagian Filter & Pencarian yang Disempurnakan -->
-    <div class="filters">
-      <input 
-        v-model="query" 
-        class="input search-input" 
-        type="search" 
-        placeholder="Cari doa atau dzikir…" 
-        aria-label="Cari doa" 
-        autocomplete="off" 
+    <div class="search">
+      <input
+        v-model="query"
+        class="input"
+        type="search"
+        placeholder="Cari doa (nama, arti, atau kata kunci)"
+        aria-label="Cari doa"
+        autocomplete="off"
       />
-
-      <!-- <select v-if="groups.length" v-model="group" class="filter-select" aria-label="Kategori doa">
-        <option value="">Semua kategori</option>
-        <option v-for="g in groups" :key="g" :value="g">{{ g }}</option>
-      </select> -->
+      <button v-if="query" class="clear" aria-label="Hapus pencarian" @click="query = ''"><Icon name="x" /></button>
     </div>
 
-    <p v-if="loading" class="muted center">Memuat…</p>
-    <p v-else-if="error" class="error center">{{ error }}</p>
-    <p v-else class="muted count" aria-live="polite">{{ filtered.length }} bacaan ditemukan</p>
+    <div v-if="loading" aria-busy="true">
+      <div v-for="n in 5" :key="n" class="card skeleton"></div>
+    </div>
+    <div v-else-if="error" class="error" role="alert">
+      <span>{{ error }}</span>
+      <button class="btn" @click="load">Coba lagi</button>
+    </div>
+    <p v-else class="muted count" aria-live="polite">{{ filtered.length }} doa ditemukan</p>
 
     <article v-for="d in filtered" :key="d.id" class="card doa-card">
       <button class="head" :aria-expanded="openId === d.id" @click="toggle(d.id)">
@@ -86,7 +76,7 @@ async function copy(d) {
         <p v-if="d.tr" class="tr">{{ d.tr }}</p>
         <p v-if="d.idn" class="idn">{{ d.idn }}</p>
         <p v-if="d.tentang" class="tentang muted">{{ d.tentang }}</p>
-        <button class="btn primary-btn" @click="copy(d)">{{ copied === d.id ? 'Tersalin ✓' : 'Salin doa' }}</button>
+        <button class="btn copy-btn" @click="copy(d)">{{ copied === d.id ? 'Tersalin' : 'Salin doa' }}</button>
         <div v-if="d.tag?.length" class="tags">
           <span v-for="t in d.tag" :key="t" class="tag">{{ t }}</span>
         </div>
@@ -101,29 +91,15 @@ async function copy(d) {
 .center { text-align: center; }
 
 /* Perbaikan Tata Letak Filter & Search agar Sejajar dan Nyaman */
-.filters { 
-  display: grid; 
-  gap: .8rem; 
-  margin-bottom: .6rem; 
-}
 
-.search-input {
-  width: 100%;
-}
 
-.filter-select { 
-  width: 100%; 
-  margin: 0; 
-}
+
+
+
 
 @media (min-width: 640px) { 
-  .filters { 
-    grid-template-columns: 1fr auto; 
-    align-items: center; 
-  } 
-  .filter-select {
-    min-width: 200px;
-  }
+   
+  
 }
 
 .count { 
@@ -189,7 +165,7 @@ async function copy(d) {
 }
 
 .ar { 
-  font-size: clamp(1.7rem, 6.5vw, 2.1rem); 
+  font-size: var(--arab-size); 
   line-height: 2.4; 
   margin: .6rem 0 .8rem; 
   font-family: var(--arab-font); 
@@ -215,7 +191,7 @@ async function copy(d) {
   line-height: 1.5;
 }
 
-.primary-btn {
+.copy-btn {
   margin-top: .4rem;
 }
 
@@ -229,7 +205,7 @@ async function copy(d) {
 .tag { 
   font-size: .75rem; 
   padding: .15rem .75rem; 
-  border-radius: 999px; 
+  border-radius: var(--r-pill); 
   background: var(--gold-soft); 
   color: var(--gold); 
   font-weight: 500;

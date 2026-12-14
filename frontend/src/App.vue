@@ -5,6 +5,7 @@ import DynamicIsland from "./components/DynamicIsland.vue";
 import ScrollTopButton from "./components/ScrollTopButton.vue";
 import { keepAwake } from "./composables/useWakeLock";
 import { startReminderEngine } from "./composables/usePrayerReminder";
+import { startDailyReminders } from "./composables/useDailyReminders";
 
 const route = useRoute();
 
@@ -15,7 +16,10 @@ watch(
   { immediate: true },
 );
 
-onMounted(startReminderEngine);
+onMounted(() => {
+  startReminderEngine();
+  startDailyReminders();
+});
 </script>
 
 <template>

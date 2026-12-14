@@ -1,46 +1,20 @@
 import { reactive, ref, watch } from "vue";
 import { getPrayerMonth } from "../api/prayer";
+import { PRAYERS, upcomingPrayers } from "../utils/prayer";
+import { readJSON, writeJSON } from "../utils/storage";
+import { dateKey, addDays, pad } from "../utils/dates";
 
-const SETTINGS = "equran:reminder";
-const CACHE = "equran:prayer-cache";
-const LOC = "equran:prayer-location";
-const PRAYERS = [
-  ["subuh", "Subuh"],
-  ["dzuhur", "Dzuhur"],
-  ["ashar", "Ashar"],
-  ["maghrib", "Maghrib"],
-  ["isya", "Isya"],
-];
-
+const SETTINGS = "qafway:reminder";
+const CACHE = "qafway:prayer-cache";
+const LOC = "qafway:prayer-location";
 export const supported =
   typeof window !== "undefined" && "Notification" in window;
 export const permission = ref(
   supported ? Notification.permission : "unsupported",
 );
 
-function load(key, fallback) {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-function store(key, val) {
-  try {
-    localStorage.setItem(key, JSON.stringify(val));
-  } catch {
-    /* penyimpanan tidak tersedia */
-  }
-}
-
-const pad = (n) => String(n).padStart(2, "0");
-const dateKey = (d) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const addDays = (d, n) => {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n);
-  return x;
-};
+const load = (key, fallback) => readJSON(key, fallback) ?? fallback;
+const store = writeJSON;
 
 export const reminder = reactive({
   enabled: false,
@@ -156,19 +130,13 @@ export async function schedule() {
   if (!c) return;
   const now = Date.now();
   const horizon = now + 36 * 3600 * 1000;
-  for (const [day, row] of Object.entries(c.days)) {
-    const [Y, M, D] = day.split("-").map(Number);
-    for (const [key, label] of PRAYERS) {
-      const hhmm = row[key];
-      if (!hhmm) continue;
-      const [h, mi] = hhmm.split(":").map(Number);
-      const when = new Date(Y, M - 1, D, h, mi, 0, 0).getTime();
-      const fire = when - reminder.lead * 60000;
-      if (fire > now && fire < horizon)
-        timers.push(
-          setTimeout(() => notify(label, hhmm, when, c.kabkota), fire - now),
-        );
-    }
+  // Pengingat dikirim `lead` menit sebelum waktu masuk
+  const lead = reminder.lead * 60000;
+  for (const p of upcomingPrayers(c.days, now + lead, horizon + lead)) {
+    const fire = p.when - lead;
+    timers.push(
+      setTimeout(() => notify(p.label, p.time, p.when, c.kabkota), fire - now),
+    );
   }
 }
 

@@ -51,15 +51,23 @@ function save() {
 
 /* ---------- Target ---------- */
 const targetDays = ref(tilawah.target.days)
+const pendingTarget = ref(null)
 function changeTarget() {
-  if (confirm('Mulai target baru dari hari ini? Progres target saat ini akan dihitung ulang dari nol.')) {
-    setTarget(Number(targetDays.value))
-  } else {
-    targetDays.value = tilawah.target.days
-  }
+  // Konfirmasi di halaman (bukan dialog bawaan browser)
+  pendingTarget.value = Number(targetDays.value) !== tilawah.target.days ? Number(targetDays.value) : null
+}
+function confirmTarget() {
+  setTarget(pendingTarget.value)
+  pendingTarget.value = null
+}
+function cancelTarget() {
+  targetDays.value = tilawah.target.days
+  pendingTarget.value = null
 }
 
-const history = computed(() => [...tilawah.logs].reverse().slice(0, 30))
+const showAllHistory = ref(false)
+const allHistory = computed(() => [...tilawah.logs].reverse())
+const history = computed(() => (showAllHistory.value ? allHistory.value : allHistory.value.slice(0, 30)))
 const label = (l) => `${byNo.value[l.surah]?.namaLatin ?? `Surah ${l.surah}`} ${l.from}–${l.to}`
 const dateLabel = (s) => {
   const [y, m, d] = s.split('-').map(Number)
@@ -69,12 +77,12 @@ const dateLabel = (s) => {
 
 <template>
   <div class="tilawah">
-    <h1 class="title">Tracker Tilawah</h1>
-    <p v-if="loadError" class="error">{{ loadError }}</p>
+    <h1>Tracker Tilawah</h1>
+    <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
 
-    <section class="progress" :class="{ done: stats.done }">
+    <section class="banner progress" :class="{ done: stats.done }">
       <div class="top">
-        <span class="label">{{ stats.done ? 'Khatam 🎉' : `Target khatam ${tilawah.target.days} hari` }}</span>
+        <span class="label">{{ stats.done ? 'Khatam, alhamdulillah' : `Target khatam ${tilawah.target.days} hari` }}</span>
         <strong class="pct">{{ stats.percent }}%</strong>
       </div>
       <div class="bar" role="progressbar" :aria-valuenow="stats.percent" aria-valuemin="0" aria-valuemax="100">
@@ -103,7 +111,7 @@ const dateLabel = (s) => {
     </section>
     <p v-if="stats.overdue" class="warn">Batas waktu target sudah lewat. Lanjutkan membaca atau mulai target baru.</p>
 
-    <section class="card">
+    <section class="card stack">
       <h2>Catat bacaan</h2>
       <label class="field">
         <span>Surah</span>
@@ -112,14 +120,14 @@ const dateLabel = (s) => {
         </select>
       </label>
       <div class="range">
-        <label class="field"><span>Dari ayat</span><input v-model.number="from" type="number" min="1" :max="maxAyat" inputmode="numeric" /></label>
-        <label class="field"><span>Sampai ayat</span><input v-model.number="to" type="number" min="1" :max="maxAyat" inputmode="numeric" /></label>
+        <label class="field"><span>Dari ayat</span><input v-model.number="from" class="input" type="number" min="1" :max="maxAyat" inputmode="numeric" /></label>
+        <label class="field"><span>Sampai ayat</span><input v-model.number="to" class="input" type="number" min="1" :max="maxAyat" inputmode="numeric" /></label>
       </div>
-      <p v-if="formError" class="error">{{ formError }}</p>
+      <p v-if="formError" class="error" role="alert">{{ formError }}</p>
       <button class="btn primary" :disabled="!surahs.length" @click="save">Simpan bacaan</button>
     </section>
 
-    <section class="card">
+    <section class="card stack">
       <h2>Target khatam</h2>
       <label class="field inline">
         <span>Selesai dalam</span>
@@ -131,6 +139,13 @@ const dateLabel = (s) => {
         </select>
       </label>
       <small class="muted">Dimulai {{ dateLabel(tilawah.target.startDate) }}. Mengubah target memulai hitungan baru dari hari ini.</small>
+      <div v-if="pendingTarget" class="confirm" role="alertdialog" aria-label="Konfirmasi target baru">
+        <p>Mulai target {{ pendingTarget }} hari dari hari ini? Progres target saat ini dihitung ulang dari nol.</p>
+        <div class="confirm-actions">
+          <button class="btn primary" @click="confirmTarget">Ya, mulai</button>
+          <button class="btn" @click="cancelTarget">Batal</button>
+        </div>
+      </div>
     </section>
 
     <ReminderToggle
@@ -145,57 +160,58 @@ const dateLabel = (s) => {
         <li v-for="l in history" :key="l.id">
           <div>
             <strong>{{ label(l) }}</strong>
-            <small class="muted">{{ dateLabel(l.date) }} · {{ l.to - l.from + 1 }} ayat</small>
+            <small class="muted">{{ dateLabel(l.date) }}, {{ l.to - l.from + 1 }} ayat</small>
           </div>
           <button class="del" :aria-label="`Hapus ${label(l)}`" @click="removeLog(l.id)">Hapus</button>
         </li>
       </ul>
+      <button v-if="allHistory.length > 30" class="btn show-all" @click="showAllHistory = !showAllHistory">
+        {{ showAllHistory ? 'Tampilkan lebih sedikit' : `Lihat semua (${allHistory.length})` }}
+      </button>
     </section>
     <p v-else class="muted center">Belum ada bacaan tercatat.</p>
   </div>
 </template>
 
 <style scoped>
-.title { margin: 8px 0 12px; font-size: 1.5rem; }
+
 .h2, h2 { font-size: 1.05rem; margin: 0 0 8px; }
 .h2 { margin-top: 18px; }
-.muted { color: var(--muted, #62716c); }
-.error { color: var(--error, #b42318); font-size: .9rem; }
-.warn { color: var(--error, #b42318); font-size: .9rem; margin: 8px 0 0; }
-.center { text-align: center; }
-.note { font-size: .8rem; margin-top: 18px; }
 
-.progress { padding: 18px; border-radius: 16px; background: var(--primary, #0f766e); color: var(--on-primary, #fff); }
+
+.warn { color: var(--error); font-size: .9rem; margin: 8px 0 0; }
+.center { text-align: center; }
+
+
+
 .top { display: flex; justify-content: space-between; align-items: baseline; }
 .label { font-size: .85rem; opacity: .9; }
 .pct { font-size: 1.8rem; }
-.bar { height: 10px; border-radius: 999px; background: rgba(255, 255, 255, .25); overflow: hidden; margin: 8px 0; }
-.bar span { display: block; height: 100%; background: #fff; border-radius: 999px; transition: width .3s; }
+.bar { height: 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--on-hero) 25%, transparent); overflow: hidden; margin: 8px 0; }
+.bar span { display: block; height: 100%; background: var(--on-hero); border-radius: var(--r-pill); transition: width .3s; }
 .sub { margin: 0; font-size: .9rem; opacity: .92; }
 
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
-.stat { display: grid; place-items: center; padding: 10px 4px; border-radius: 12px; background: var(--surface, #f4f6f5); text-align: center; }
+.stat { display: grid; place-items: center; padding: 10px 4px; border-radius: var(--r-sm); background: var(--surface); text-align: center; }
 .stat strong { font-size: 1.3rem; line-height: 1.2; }
-.stat small { color: var(--muted, #62716c); font-size: .72rem; }
+.stat small { color: var(--muted); font-size: .72rem; }
 
-.card { margin-top: 14px; padding: 14px; border-radius: 14px; border: 1px solid var(--border, #e2e7e5); background: var(--surface, #f4f6f5); display: grid; gap: 10px; }
-.field { display: grid; gap: 4px; font-size: .85rem; color: var(--muted, #62716c); }
+
+.field { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
 .field.inline { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .range { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .field select { width: 100%; margin: 0; }
 .field.inline select { width: auto; }
-.field input {
-  height: 46px; padding: 0 12px; font-size: 16px; border-radius: 10px; min-width: 0;
-  border: 1px solid var(--border, #e2e7e5); background: var(--bg, #fff); color: var(--text, #17201e);
-}
-.btn { min-height: 46px; padding: 0 16px; border-radius: 12px; cursor: pointer; font: inherit; border: 1px solid var(--border, #e2e7e5); background: var(--surface, #f4f6f5); color: var(--text, #17201e); }
-.btn.primary { background: var(--primary, #0f766e); border-color: var(--primary, #0f766e); color: var(--on-primary, #fff); }
-.btn:disabled { opacity: .6; }
 
+
+
+
+
+.show-all { margin-top: 10px; }
 .history { list-style: none; margin: 0; padding: 0; }
-.history li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--border, #e2e7e5); }
+.history li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--border); }
 .history li div { display: grid; }
-.del { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border, #e2e7e5); background: transparent; color: var(--error, #b42318); cursor: pointer; font: inherit; }
+.del { min-height: 44px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--border); background: transparent; color: var(--error); cursor: pointer; font: inherit; }
 .field, .range > *, .stat { min-width: 0; }
 .field.inline { flex-wrap: wrap; }
 .history li > div { min-width: 0; }
@@ -203,6 +219,12 @@ const dateLabel = (s) => {
   .range { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .pct { font-size: 1.5rem; }
-  .progress { padding: 14px; }
+  
 }
+
+.stack { display: grid; gap: 10px; padding: 14px; }
+.confirm { padding: 12px; border-radius: var(--r-sm); background: var(--gold-soft); }
+.confirm p { margin: 0 0 10px; }
+.confirm-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.del { min-height: 44px; }
 </style>

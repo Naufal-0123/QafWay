@@ -1,8 +1,11 @@
 <script setup>
+import Icon from '../components/Icon.vue'
 import { ref, computed, onMounted } from "vue";
 import { getSurahs } from "../api/quran";
 import SurahCard from "../components/SurahCard.vue";
 import { buildJuzList, juzOf } from "../data/juz";
+import { fold, matches } from "../utils/text";
+import { readText, writeText, readLastRead } from "../utils/storage";
 
 const surahs = ref([]);
 const query = ref("");
@@ -12,32 +15,16 @@ const error = ref("");
 const lastRead = ref(null);
 
 // Mode tampilan: "surah" atau "juz" (diingat di perangkat)
-const MODE_KEY = "qafway_list_mode";
-const mode = ref("surah");
-try {
-  if (localStorage.getItem(MODE_KEY) === "juz") mode.value = "juz";
-} catch (e) {
-  /* abaikan */
-}
+const MODE_KEY = "qafway:list-mode";
+const mode = ref(readText(MODE_KEY) === "juz" ? "juz" : "surah");
 function setMode(m) {
   if (m !== mode.value) query.value = ""; // kata kunci tidak relevan antar mode
   mode.value = m;
-  try {
-    localStorage.setItem(MODE_KEY, m);
-  } catch (e) {
-    /* abaikan */
-  }
+  writeText(MODE_KEY, m);
 }
 
 onMounted(async () => {
-  const saved = localStorage.getItem("quran_last_read");
-  if (saved) {
-    try {
-      lastRead.value = JSON.parse(saved);
-    } catch (e) {
-      lastRead.value = null;
-    }
-  }
+  lastRead.value = readLastRead();
 
   try {
     surahs.value = await getSurahs();
@@ -47,6 +34,18 @@ onMounted(async () => {
     loading.value = false;
   }
 });
+
+async function reload() {
+  loading.value = true;
+  error.value = "";
+  try {
+    surahs.value = await getSurahs();
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    loading.value = false;
+  }
+}
 
 const places = computed(() => [
   ...new Set(surahs.value.map((s) => s.tempatTurun).filter(Boolean)),
@@ -71,34 +70,34 @@ function juzRange(j) {
 }
 
 const filteredJuz = computed(() => {
-  const q = query.value.trim().toLowerCase();
+  const q = fold(query.value);
   if (!q) return juzList.value;
   return juzList.value.filter(
     (j) =>
       String(j.juz) === q ||
       `juz ${j.juz}` === q ||
-      j.nama.toLowerCase().includes(q) ||
-      j.from.toLowerCase().includes(q) ||
-      j.to.toLowerCase().includes(q),
+      fold(j.nama).includes(q) ||
+      fold(j.from).includes(q) ||
+      fold(j.to).includes(q),
   );
 });
 
 const filtered = computed(() => {
-  const q = query.value.trim().toLowerCase();
+  const q = fold(query.value);
   return surahs.value.filter(
     (s) =>
       (!place.value || s.tempatTurun === place.value) &&
       (!q ||
-        s.namaLatin.toLowerCase().includes(q) ||
-        s.arti.toLowerCase().includes(q) ||
-        s.nama.includes(q) ||
+        matches(s.namaLatin, query.value) ||
+        matches(s.arti, query.value) ||
+        s.nama.includes(query.value.trim()) ||
         String(s.nomor) === q),
   );
 });
 </script>
 
 <template>
-  <h1>Daftar Surah</h1>
+  <h1>Al-Qur’an</h1>
 
   <!-- Kartu Pintasan Terakhir Dibaca -->
   <div v-if="lastRead" class="card last-read-card">
@@ -113,7 +112,7 @@ const filtered = computed(() => {
       :to="`/surah/${lastRead.surahNomor}?ayah=${lastRead.nomorAyat}`"
       class="btn primary"
     >
-      Lanjutkan →
+      Lanjutkan
     </RouterLink>
   </div>
 
@@ -131,7 +130,7 @@ const filtered = computed(() => {
       aria-label="Hapus pencarian"
       @click="query = ''"
     >
-      ✕
+      <Icon name="x" />
     </button>
   </div>
 
@@ -183,7 +182,10 @@ const filtered = computed(() => {
     </div>
   </div>
 
-  <p v-if="error" class="error">{{ error }}</p>
+  <div v-if="error" class="error" role="alert">
+    <span>{{ error }}</span>
+    <button class="btn" @click="reload">Coba lagi</button>
+  </div>
   <div v-else-if="loading" class="grid" aria-busy="true">
     <div v-for="n in 8" :key="n" class="card skeleton"></div>
   </div>
@@ -192,7 +194,7 @@ const filtered = computed(() => {
   </p>
 
   <div v-if="!loading && !error && mode === 'surah'" class="grid">
-    <SurahCard v-for="s in filtered" :key="s.nomor" :surah="s" />
+    <SurahCard v-for="(s, i) in filtered" :key="s.nomor" :surah="s" :style="{ '--i': Math.min(i, 12) }" />
   </div>
 
   <p v-if="!loading && !error && mode === 'juz' && !filteredJuz.length" class="muted">
@@ -201,8 +203,9 @@ const filtered = computed(() => {
 
   <div v-if="!loading && !error && mode === 'juz'" class="grid juz-grid">
     <RouterLink
-      v-for="j in filteredJuz"
+      v-for="(j, i) in filteredJuz"
       :key="j.juz"
+      :style="{ '--i': Math.min(i, 12) }"
       :to="`/surah/${j.surah}?ayah=${j.ayat}`"
       class="card surah-card"
       :class="{ current: j.juz === lastReadJuz }"

@@ -18,10 +18,11 @@ export async function get(path, params = {}) {
   let res;
 
   try {
-    res = await fetch(url);
+    // Batas waktu 15 detik agar layar tidak menunggu tanpa akhir
+    res = await fetch(url, { signal: AbortSignal.timeout(15000) });
   } catch {
     throw new Error(
-      "Tidak dapat terhubung ke server. Pastikan backend Go berjalan.",
+      "Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.",
     );
   }
 

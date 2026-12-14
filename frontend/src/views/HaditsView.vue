@@ -1,4 +1,5 @@
 <script setup>
+import Icon from '../components/Icon.vue'
 import {
   computed,
   onMounted,
@@ -8,6 +9,8 @@ import {
 
 import { HADITS_ARBAIN } from "../data/haditsData.js";
 import { HADITS_POPULER } from "../data/haditsPopuler.js";
+import { useDialog } from "../composables/useDialog";
+import { getArbain, getHaditsPopuler } from "../api/hadits";
 
 const query = ref("");
 const activeTab = ref("arbain");
@@ -25,11 +28,6 @@ const detailLoading = ref(false);
 const error = ref("");
 const detailError = ref("");
 const selected = ref(null);
-
-const API_ARBain = "https://api.myquran.com/v2/hadis/arbain/all";
-
-const API_POPULER =
-  "https://api.housemuslim.org/api/v1/hadith/books";
 
 /* =========================================
    HELPER
@@ -148,13 +146,7 @@ async function loadArbain() {
   arbain.value = HADITS_ARBAIN.map((h) => ({ ...h }));
 
   try {
-    const response = await fetch(API_ARBain);
-
-    if (!response.ok) {
-      throw new Error(`API ${response.status}`);
-    }
-
-    const json = await response.json();
+    const json = await getArbain();
 
     const list = Array.isArray(json)
       ? json
@@ -296,16 +288,7 @@ async function loadPopularDetail(h) {
   };
 
   try {
-    const endpoint =
-      `${API_POPULER}/${h.kitab}/items/${h.nomor}`;
-
-    const response = await fetch(endpoint);
-
-    if (!response.ok) {
-      throw new Error(`API ${response.status}`);
-    }
-
-    const json = await response.json();
+    const json = await getHaditsPopuler(h.kitab, h.nomor);
 
     const data = json?.data || json;
 
@@ -345,8 +328,6 @@ async function loadPopularDetail(h) {
 ========================================= */
 
 async function openHadits(h) {
-  document.body.style.overflow = "hidden";
-
   if (activeTab.value === "populer") {
     await loadPopularDetail(h);
     return;
@@ -363,9 +344,10 @@ function closeHadits() {
   selected.value = null;
   detailLoading.value = false;
   detailError.value = "";
-
-  document.body.style.overflow = "";
 }
+
+// Escape, kunci scroll, jebakan fokus, dan fokus kembali ke kartu pemicu
+useDialog(() => !!selected.value, closeHadits);
 
 /* =========================================
    NEXT / PREVIOUS
@@ -397,10 +379,6 @@ function move(delta) {
 function handleKeydown(event) {
   if (!selected.value) return;
 
-  if (event.key === "Escape") {
-    closeHadits();
-  }
-
   if (event.key === "ArrowRight") {
     move(1);
   }
@@ -416,7 +394,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
-  document.body.style.overflow = "";
 });
 </script>
 
@@ -440,11 +417,12 @@ onUnmounted(() => {
         type="button"
         class="hadits-tab"
         :class="{ active: activeTab === 'arbain' }"
+        :aria-pressed="activeTab === 'arbain'"
         @click="changeTab('arbain')"
       >
         Arbain Nawawi
         <span class="hadits-tab-count">
-          42
+          {{ HADITS_ARBAIN.length }}
         </span>
       </button>
 
@@ -452,6 +430,7 @@ onUnmounted(() => {
         type="button"
         class="hadits-tab"
         :class="{ active: activeTab === 'populer' }"
+        :aria-pressed="activeTab === 'populer'"
         @click="changeTab('populer')"
       >
         Hadits Populer
@@ -468,17 +447,18 @@ onUnmounted(() => {
         v-model="query"
         class="input"
         type="search"
-        placeholder="Cari hadits, judul, atau perawi..."
+        placeholder="Cari hadits, judul, atau perawi"
         aria-label="Cari hadits"
       />
 
       <button
         v-if="query"
-        class="hadits-clear"
+        class="clear"
         type="button"
+        aria-label="Hapus pencarian"
         @click="query = ''"
       >
-        ✕
+        <Icon name="x" />
       </button>
     </div>
 
@@ -581,7 +561,7 @@ onUnmounted(() => {
           aria-label="Tutup"
           @click="closeHadits"
         >
-          ✕
+          <Icon name="x" />
         </button>
 
         <!-- HEADER -->
@@ -643,7 +623,7 @@ onUnmounted(() => {
         >
 
           <h3 class="hadits-section-title">
-            Teks Hadits
+            {{ activeTab === 'arbain' ? 'Kutipan teks Arab' : 'Teks Hadits' }}
           </h3>
 
           <div
@@ -663,11 +643,14 @@ onUnmounted(() => {
         >
 
           <h3 class="hadits-section-title">
-            Terjemahan
+            {{ activeTab === 'arbain' ? 'Ringkasan' : 'Terjemahan' }}
           </h3>
 
           <p class="hadits-translation">
             {{ selected.terjemah }}
+          </p>
+          <p v-if="activeTab === 'arbain'" class="muted">
+            Ini kutipan dan ringkasan, bukan teks lengkap. Baca matan lengkapnya pada tautan sumber.
           </p>
 
         </section>
@@ -709,7 +692,7 @@ onUnmounted(() => {
             target="_blank"
             rel="noopener noreferrer"
           >
-            Baca sumber →
+            Baca sumber <Icon name="arrow-right" />
           </a>
 
         </section>
@@ -722,7 +705,7 @@ onUnmounted(() => {
             type="button"
             @click="move(-1)"
           >
-            ← Sebelumnya
+            <Icon name="chevron-left" /> Sebelumnya
           </button>
 
           <button
@@ -738,7 +721,7 @@ onUnmounted(() => {
             type="button"
             @click="move(1)"
           >
-            Berikutnya →
+            Berikutnya <Icon name="chevron-right" />
           </button>
 
         </footer>
@@ -771,11 +754,7 @@ onUnmounted(() => {
   line-height: 1.7;
 }
 
-.hadits-description {
-  margin: .8rem 0;
-  font-size: .88rem;
-  line-height: 1.7;
-}
+
 
 /* =========================================
    TABS
@@ -800,7 +779,7 @@ onUnmounted(() => {
   padding: .8rem .65rem;
 
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-sm);
 
   background: var(--surface);
   color: var(--text);
@@ -833,7 +812,7 @@ onUnmounted(() => {
 
   padding: 0 .3rem;
 
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 
   background: rgba(128, 128, 128, .15);
 
@@ -861,21 +840,7 @@ onUnmounted(() => {
   padding-right: 3rem;
 }
 
-.hadits-clear {
-  position: absolute;
-  top: 50%;
-  right: .35rem;
-  transform: translateY(-50%);
 
-  width: 42px;
-  height: 42px;
-
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-
-  cursor: pointer;
-}
 
 .hadits-info {
   display: flex;
@@ -1085,7 +1050,7 @@ onUnmounted(() => {
   color: var(--text);
 
   border: 1px solid var(--border);
-  border-radius: 22px;
+  border-radius: var(--r-lg);
 
   padding: 1.2rem;
 
@@ -1112,8 +1077,8 @@ onUnmounted(() => {
   top: 0;
   z-index: 5;
 
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
 
   border: 0;
   border-radius: 50%;
@@ -1190,7 +1155,7 @@ onUnmounted(() => {
   padding: 1rem;
 
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-sm);
 
   color: var(--muted);
 
@@ -1233,7 +1198,7 @@ onUnmounted(() => {
 
   background: var(--primary-soft);
 
-  border-radius: 14px;
+  border-radius: var(--r-md);
 
   font-size: clamp(1.6rem, 4vw, 2.2rem);
   line-height: 2.15;
@@ -1274,7 +1239,7 @@ onUnmounted(() => {
   margin: .4rem 0;
 
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-sm);
 
   font-size: .9rem;
   line-height: 1.7;
@@ -1352,7 +1317,7 @@ onUnmounted(() => {
 
     padding: .9rem;
 
-    border-radius: 17px;
+    border-radius: var(--r-md);
   }
 
   .hadits-detail-header h2 {

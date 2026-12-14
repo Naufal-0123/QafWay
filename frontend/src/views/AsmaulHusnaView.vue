@@ -1,28 +1,20 @@
 <script setup>
+import Icon from '../components/Icon.vue'
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { ASMAUL_HUSNA } from "../data/asmaulhusna";
+import { matches } from "../utils/text";
+import { useCopy } from "../utils/clipboard";
+import { useDialog } from "../composables/useDialog";
 
 const query = ref("");
 const selectedNo = ref(null); // nomor nama yang dibuka di lembar detail
-const copied = ref(false);
+const { copiedId, copy: doCopy, reset: resetCopied } = useCopy();
 
-// Hapus tanda baca/harakat latin agar pencarian "rahman" menemukan "Ar-Rahmânu"
-const plain = (s) =>
-  s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[ʿ'`-]/g, "")
-    .toLowerCase();
-
-const index = ASMAUL_HUSNA.map((n) => ({ no: n.no, hay: plain(`${n.latin} ${n.arti}`) }));
 
 const filtered = computed(() => {
-  const q = plain(query.value.trim());
+  const q = query.value.trim();
   if (!q) return ASMAUL_HUSNA;
-  const hits = new Set(
-    index.filter((i) => i.hay.includes(q) || String(i.no) === q).map((i) => i.no),
-  );
-  return ASMAUL_HUSNA.filter((n) => hits.has(n.no));
+  return ASMAUL_HUSNA.filter((n) => String(n.no) === q || matches(`${n.latin} ${n.arti}`, q));
 });
 
 // Nama hari ini: sama untuk semua pengguna pada tanggal yang sama
@@ -36,7 +28,7 @@ const selected = computed(() => ASMAUL_HUSNA.find((n) => n.no === selectedNo.val
 
 function open(no) {
   selectedNo.value = no;
-  copied.value = false;
+  resetCopied();
 }
 function close() {
   selectedNo.value = null;
@@ -45,25 +37,20 @@ function step(delta) {
   if (!selected.value) return;
   const total = ASMAUL_HUSNA.length;
   selectedNo.value = ((selected.value.no - 1 + delta + total) % total) + 1;
-  copied.value = false;
+  resetCopied();
 }
 
-async function copy() {
+function copy() {
   const n = selected.value;
   if (!n) return;
-  try {
-    await navigator.clipboard.writeText(`${n.arab}\n${n.latin} (${n.no}/99): ${n.arti}`);
-    copied.value = true;
-    setTimeout(() => (copied.value = false), 1800);
-  } catch {
-    /* clipboard tidak tersedia */
-  }
+  doCopy(n.no, `${n.arab}\n${n.latin} (${n.no}/99): ${n.arti}`);
 }
+
+useDialog(() => selected.value !== null, () => close());
 
 function onKey(e) {
   if (!selected.value) return;
-  if (e.key === "Escape") close();
-  else if (e.key === "ArrowLeft") step(-1);
+  if (e.key === "ArrowLeft") step(-1);
   else if (e.key === "ArrowRight") step(1);
 }
 onMounted(() => window.addEventListener("keydown", onKey));
@@ -90,15 +77,16 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         placeholder="Cari nama atau arti (mis. rahman, pengampun, 99)"
         aria-label="Cari Asmaul Husna"
       />
-      <button v-if="query" class="clear" aria-label="Hapus pencarian" @click="query = ''">✕</button>
+      <button v-if="query" class="clear" aria-label="Hapus pencarian" @click="query = ''"><Icon name="x" /></button>
     </div>
 
     <p v-if="!filtered.length" class="muted empty">Tidak ada nama yang cocok.</p>
 
     <div class="grid asma-grid">
       <button
-        v-for="n in filtered"
+        v-for="(n, i) in filtered"
         :key="n.no"
+        :style="{ '--i': Math.min(i, 12) }"
         type="button"
         class="card surah-card as-btn"
         :title="`${n.latin} · ${n.arti}`"
@@ -117,15 +105,15 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     <!-- Lembar detail -->
     <div v-if="selected" class="overlay" @click.self="close">
       <div class="sheet" role="dialog" aria-modal="true" :aria-label="`Asmaul Husna ${selected.latin}`">
-        <button class="x" aria-label="Tutup" @click="close">✕</button>
+        <button class="x" aria-label="Tutup" @click="close"><Icon name="x" /></button>
         <span class="num big">{{ selected.no }}</span>
         <p class="sheet-ar" dir="rtl" lang="ar">{{ selected.arab }}</p>
         <h2>{{ selected.latin }}</h2>
         <p class="sheet-arti">{{ selected.arti }}</p>
         <div class="sheet-actions">
-          <button class="btn" aria-label="Nama sebelumnya" @click="step(-1)">← Sebelumnya</button>
-          <button class="btn primary" @click="copy">{{ copied ? "Tersalin ✓" : "Salin" }}</button>
-          <button class="btn" aria-label="Nama berikutnya" @click="step(1)">Berikutnya →</button>
+          <button class="btn" aria-label="Nama sebelumnya" @click="step(-1)"><Icon name="chevron-left" /> Sebelumnya</button>
+          <button class="btn primary" @click="copy">{{ copiedId ? "Tersalin" : "Salin" }}</button>
+          <button class="btn" aria-label="Nama berikutnya" @click="step(1)">Berikutnya <Icon name="chevron-right" /></button>
         </div>
       </div>
     </div>
@@ -134,14 +122,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 <style scoped>
 .intro { margin: -.4rem 0 .8rem; }
-.note { font-size: .8rem; margin-top: 1.4rem; }
+
 .empty { text-align: center; padding: 1rem 0; }
 
 .daily {
   display: grid; gap: .15rem; width: 100%; text-align: center; cursor: pointer; font: inherit; color: inherit;
   background: var(--primary-soft); border-color: var(--primary);
 }
-.daily-ar { font-family: 'Amiri', 'Noto Naskh Arabic', 'Traditional Arabic', serif; font-size: 2.2rem; line-height: 1.6; color: var(--primary); }
+.daily-ar { font-family: var(--arab-font); font-size: 2.2rem; line-height: 1.6; color: var(--primary); }
 
 /* Kartu nama memakai gaya kartu surah; di sini hanya agar tombol tampil seperti kartu */
 .asma-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
@@ -159,13 +147,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
   border-radius: 20px 20px 0 0; padding: 1.4rem 1.2rem calc(1.2rem + env(safe-area-inset-bottom, 0px));
 }
-@media (min-width: 640px) { .sheet { border-radius: 20px; } }
+@media (min-width: 640px) { .sheet { border-radius: var(--r-lg); } }
 .x {
-  position: absolute; top: .5rem; right: .5rem; width: 40px; height: 40px; border: 0; border-radius: 50%;
+  position: absolute; top: .5rem; right: .5rem; width: 44px; height: 44px; border: 0; border-radius: 50%;
   background: transparent; color: var(--muted); cursor: pointer; font-size: 1rem;
 }
 .num.big { width: 3.4rem; height: 3.4rem; font-size: .95rem; }
-.sheet-ar { margin: .2rem 0 0; font-size: 2.6rem; line-height: 1.7; color: var(--primary); font-family: 'Amiri', 'Noto Naskh Arabic', 'Traditional Arabic', serif; }
+.sheet-ar { margin: .2rem 0 0; font-size: 2.6rem; line-height: 1.7; color: var(--primary); font-family: var(--arab-font); }
 .sheet h2 { margin: 0; font-size: 1.3rem; }
 .sheet-arti { margin: 0 0 .6rem; color: var(--muted); }
 .sheet-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center; }
