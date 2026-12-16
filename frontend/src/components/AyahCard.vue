@@ -71,9 +71,9 @@ function onSegment(e, s) {
         <button
           class="btn icon-btn"
           :class="{ on: isBookmarked }"
-          :data-label="isBookmarked ? 'Hapus tanda' : 'Tandai'"
+          :data-label="isBookmarked ? 'Tersimpan' : 'Simpan'"
           :aria-pressed="isBookmarked"
-          :aria-label="isBookmarked ? 'Hapus tanda terakhir dibaca' : 'Tandai terakhir dibaca'"
+          :aria-label="isBookmarked ? 'Ayat ini tersimpan di bookmark. Atur folder' : 'Simpan ayat ke bookmark'"
           @click.stop="emit('bookmark')"
         >
           <svg viewBox="0 0 24 24" :fill="isBookmarked ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>

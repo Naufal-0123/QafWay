@@ -1,5 +1,4 @@
 <script setup>
-import Icon from '../components/Icon.vue'
 import { ref, computed, watch, onBeforeUnmount, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { getSurah } from "../api/quran";
@@ -7,7 +6,10 @@ import { getTajwid } from "../api/tajwid";
 import AyahCard from "../components/AyahCard.vue";
 import BackLink from "../components/BackLink.vue";
 import { fold } from "../utils/text";
-import { readJSON, writeJSON, readLastRead, writeLastRead } from "../utils/storage";
+import { readJSON, writeJSON } from "../utils/storage";
+import BookmarkSheet from "../components/BookmarkSheet.vue";
+import Icon from "../components/Icon.vue";
+import { useBookmarks } from "../composables/useBookmarks";
 
 const route = useRoute();
 const router = useRouter();
@@ -39,7 +41,8 @@ const playingAyah = ref(null);
 const isPlaying = ref(false);
 const flashAyah = ref(null);
 const ayahQuery = ref("");
-const lastRead = ref(readLastRead());
+const { isSaved } = useBookmarks();
+const sheetTarget = ref(null);
 
 // Mode tajwid memakai kartu ayat yang sama; hanya teks Arabnya yang diwarnai
 const showTajwid = ref(false);
@@ -138,21 +141,17 @@ function changeFontSize(delta) {
   if (value >= 0.8 && value <= 1.6) fontScale.value = value;
 }
 
-function toggleBookmark(ayah) {
-  const mark = {
-    surahNomor: surah.value.nomor,
-    surahNama: surah.value.namaLatin,
-    nomorAyat: ayah.nomorAyat,
+// Ketuk ikon bookmark: pilih folder (ayat) atau simpan seluruh surah
+function openSheet(ayah = null) {
+  sheetTarget.value = {
+    surah: surah.value.nomor,
+    namaLatin: surah.value.namaLatin,
+    ayat: ayah ? ayah.nomorAyat : null,
+    preview: ayah ? ayah.teksIndonesia : `${surah.value.arti}, ${surah.value.jumlahAyat} ayat`,
   };
-  const same =
-    lastRead.value?.surahNomor === mark.surahNomor &&
-    lastRead.value?.nomorAyat === mark.nomorAyat;
-  lastRead.value = same ? null : mark;
-  writeLastRead(lastRead.value);
 }
 
-const isBookmarked = (a) =>
-  lastRead.value?.surahNomor === surah.value?.nomor && lastRead.value?.nomorAyat === a.nomorAyat;
+const isBookmarked = (a) => isSaved(surah.value?.nomor, a.nomorAyat);
 
 // ---------- Audio ----------
 const audio = new Audio();
@@ -382,7 +381,12 @@ watch(
         <p class="arab-title" dir="rtl" lang="ar">{{ surah.nama }}</p>
         <h1>{{ surah.namaLatin }}</h1>
         <p class="muted">{{ surah.arti }}, {{ surah.jumlahAyat }} ayat, {{ surah.tempatTurun }}</p>
-        <RouterLink :to="`/surah/${surah.nomor}/tafsir`" class="btn">Baca Tafsir</RouterLink>
+        <div class="hero-actions">
+          <RouterLink :to="`/surah/${surah.nomor}/tafsir`" class="btn">Baca Tafsir</RouterLink>
+          <button class="btn" :aria-pressed="isSaved(surah.nomor, null)" @click="openSheet()">
+            <Icon name="bookmark" /> {{ isSaved(surah.nomor, null) ? 'Surah tersimpan' : 'Simpan surah' }}
+          </button>
+        </div>
         <p v-if="description" class="desc">{{ description }}</p>
       </section>
 
@@ -491,9 +495,11 @@ watch(
         :rules="RULE_BY_KEY"
         :selected-rule="selectedRule"
         @toggle="toggle(a)"
-        @bookmark="toggleBookmark(a)"
+        @bookmark="openSheet(a)"
         @pick-rule="pickRule"
       />
+
+      <BookmarkSheet v-if="sheetTarget" :target="sheetTarget" @close="sheetTarget = null" />
 
       <nav class="pager" aria-label="Surah sebelum dan sesudah">
         <RouterLink v-if="prev" :to="`/surah/${prev}`" class="btn"><Icon name="chevron-left" /> Sebelumnya</RouterLink>
@@ -505,6 +511,7 @@ watch(
 </template>
 
 <style scoped>
+.hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin-top: .5rem; }
 .toolbar {
   display: flex;
   flex-wrap: wrap;

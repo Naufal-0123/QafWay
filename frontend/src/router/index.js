@@ -63,6 +63,12 @@ const router = createRouter({
       "Dzikir Pagi dan Petang",
     ),
     route(
+      "/bookmark",
+      "bookmark",
+      () => import("../views/BookmarkView.vue"),
+      "Bookmark",
+    ),
+    route(
       "/pengingat",
       "pengingat",
       () => import("../views/PengingatView.vue"),

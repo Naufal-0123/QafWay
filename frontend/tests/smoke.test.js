@@ -155,7 +155,7 @@ describe("MenuView", () => {
     });
     const w = mount(MenuView, { global: { plugins: [router] } });
     const links = w.findAll("a.menu-card");
-    expect(links.length).toBe(9);
+    expect(links.length).toBe(10);
     expect(links.every((a) => a.attributes("href")?.startsWith("/"))).toBe(
       true,
     );
@@ -303,7 +303,7 @@ describe("MenuView stagger", () => {
     const w = mount(MenuView, { global: { plugins: [router] } });
     const styles = w.findAll("a.menu-card").map((a) => a.attributes("style"));
     expect(styles[0]).toContain("--i: 0");
-    expect(styles[8]).toContain("--i: 8");
+    expect(styles[9]).toContain("--i: 9");
   });
 });
 
@@ -339,6 +339,7 @@ describe("semua halaman dapat dimuat tanpa galat runtime", () => {
     "TilawahView",
     "DzikirView",
     "PengingatView",
+    "BookmarkView",
     "ZakatView",
     "AsmaulHusnaView",
     "KisahNabiView",
@@ -475,5 +476,225 @@ describe("pengingat dan lingkungan notifikasi", () => {
     expect(w.text()).toContain("Pengingat tilawah");
     expect(w.text()).toContain("Kirim notifikasi tes");
     expect(w.find(".status").exists()).toBe(true);
+  });
+});
+
+describe("bookmark: banyak item, per ayat atau surah, dengan folder", () => {
+  async function fresh() {
+    localStorage.clear();
+    const { useBookmarks } = await import("../src/composables/useBookmarks.js");
+    const api = useBookmarks();
+    api.state.folders.splice(0);
+    api.state.items.splice(0);
+    return api;
+  }
+  const t = (surah, ayat, name = "S") => ({
+    surah,
+    ayat,
+    namaLatin: name,
+    preview: "teks",
+  });
+
+  it("menyimpan banyak bookmark tanpa menimpa yang sebelumnya", async () => {
+    const b = await fresh();
+    b.toggleSaved(t(2, 255, "Al-Baqarah"));
+    b.toggleSaved(t(36, 1, "Yasin"));
+    b.toggleSaved(t(18, null, "Al-Kahfi"));
+    expect(b.state.items.length).toBe(3);
+    expect(b.isSaved(2, 255)).toBe(true);
+    expect(b.isSaved(18, null)).toBe(true);
+    expect(b.isSaved(18, 5)).toBe(false);
+    expect(b.toggleSaved(t(2, 255))).toBe(false); // ketuk lagi = lepas
+    expect(b.state.items.length).toBe(2);
+  });
+  it("validasi nama folder: kosong, duplikat tanpa peduli huruf besar, dan dipangkas", async () => {
+    const b = await fresh();
+    expect(b.addFolder("   ").ok).toBe(false);
+    expect(b.addFolder("  Hafalan   Harian ").folder.name).toBe(
+      "Hafalan Harian",
+    );
+    expect(b.addFolder("hafalan harian").ok).toBe(false);
+    expect(b.addFolder("x".repeat(100)).folder.name.length).toBe(40);
+  });
+  it("satu ayat boleh di beberapa folder, tetapi sekali per folder", async () => {
+    const b = await fresh();
+    const a = b.addFolder("A").folder,
+      c = b.addFolder("B").folder;
+    b.toggleSaved(t(1, 1), a.id);
+    b.toggleSaved(t(1, 1), c.id);
+    b.toggleSaved(t(1, 1), null);
+    expect(b.state.items.length).toBe(3);
+    expect(b.isInFolder(1, 1, a.id)).toBe(true);
+    b.toggleSaved(t(1, 1), a.id);
+    expect(b.isInFolder(1, 1, a.id)).toBe(false);
+    expect(b.state.items.length).toBe(2);
+  });
+  it("menghapus folder memindahkan isinya ke Tanpa folder (tanpa duplikat)", async () => {
+    const b = await fresh();
+    const f = b.addFolder("Sementara").folder;
+    b.toggleSaved(t(2, 1), f.id);
+    b.toggleSaved(t(3, 1), f.id);
+    b.toggleSaved(t(2, 1), null);
+    b.deleteFolder(f.id);
+    expect(b.state.folders.length).toBe(0);
+    expect(b.count("none")).toBe(2); // (2:1 sudah ada di Tanpa folder, jadi digabung) + (3:1)
+    expect(b.state.items.every((i) => i.folderId === null)).toBe(true);
+  });
+  it("memindahkan item, menggabung bila sudah ada di tujuan, dan mengurutkan terbaru di atas", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 1));
+    const b = await fresh();
+    const f = b.addFolder("F").folder;
+    b.toggleSaved(t(5, 1), null);
+    vi.advanceTimersByTime(1000);
+    b.toggleSaved(t(6, 1), null);
+    expect(b.itemsIn("all").map((i) => i.surah)).toEqual([6, 5]);
+    const first = b.itemsIn("none").find((i) => i.surah === 5);
+    b.moveItem(first.id, f.id);
+    expect(b.count(f.id)).toBe(1);
+    b.toggleSaved(t(5, 1), null);
+    const dup = b.itemsIn("none").find((i) => i.surah === 5);
+    b.moveItem(dup.id, f.id);
+    expect(b.count(f.id)).toBe(1); // tidak jadi dua
+    vi.useRealTimers();
+  });
+  it("tersimpan di localStorage dan tahan data rusak", async () => {
+    const b = await fresh();
+    b.addFolder("Simpan");
+    b.toggleSaved(t(9, 9));
+    await nextTick();
+    const raw = JSON.parse(localStorage.getItem("qafway:bookmarks"));
+    expect(raw.version).toBe(1);
+    expect(raw.folders[0].name).toBe("Simpan");
+    expect(raw.items[0].surah).toBe(9);
+    localStorage.setItem("qafway:bookmarks", "{rusak");
+    vi.resetModules();
+    const { useBookmarks } = await import("../src/composables/useBookmarks.js");
+    expect(useBookmarks().state.items).toEqual([]);
+  });
+});
+
+describe("BookmarkSheet dan halaman Bookmark", () => {
+  it("sheet: ketuk folder menyimpan, buat folder baru langsung dipakai, tandai terakhir dibaca", async () => {
+    localStorage.clear();
+    const { useBookmarks } = await import("../src/composables/useBookmarks.js");
+    const api = useBookmarks();
+    api.state.folders.splice(0);
+    api.state.items.splice(0);
+    const BookmarkSheet = (await import("../src/components/BookmarkSheet.vue"))
+      .default;
+    const w = mount(BookmarkSheet, {
+      props: {
+        target: { surah: 36, namaLatin: "Yasin", ayat: 1, preview: "Ya Sin" },
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    expect(document.body.textContent).toContain("QS. Yasin: 1");
+    await document.body
+      .querySelector(".row input")
+      .dispatchEvent(new Event("change"));
+    await nextTick();
+    expect(api.isInFolder(36, 1, null)).toBe(true);
+    await document.getElementById("folder-baru").setAttribute("value", "");
+    const input = document.getElementById("folder-baru");
+    input.value = "Hafalan";
+    input.dispatchEvent(new Event("input"));
+    document.body
+      .querySelector(".new")
+      .dispatchEvent(new Event("submit", { cancelable: true }));
+    await flushPromises();
+    expect(api.state.folders[0].name).toBe("Hafalan");
+    expect(api.isInFolder(36, 1, api.state.folders[0].id)).toBe(true);
+    document.body.querySelector(".btn.last").click();
+    await nextTick();
+    expect(JSON.parse(localStorage.getItem("qafway:last-read")).nomorAyat).toBe(
+      1,
+    );
+    w.unmount();
+  });
+  it("halaman: filter folder, ganti nama, hapus folder dengan konfirmasi", async () => {
+    localStorage.clear();
+    const { useBookmarks } = await import("../src/composables/useBookmarks.js");
+    const api = useBookmarks();
+    api.state.folders.splice(0);
+    api.state.items.splice(0);
+    const f = api.addFolder("Favorit").folder;
+    api.toggleSaved(
+      {
+        surah: 1,
+        ayat: 7,
+        namaLatin: "Al-Fatihah",
+        preview: "jalan yang lurus",
+      },
+      f.id,
+    );
+    api.toggleSaved(
+      { surah: 18, ayat: null, namaLatin: "Al-Kahfi", preview: "Gua" },
+      null,
+    );
+    const BookmarkView = (await import("../src/views/BookmarkView.vue"))
+      .default;
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/:p(.*)*", component: { template: "<div/>" } }],
+    });
+    const w = mount(BookmarkView, {
+      global: { plugins: [router] },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    expect(w.findAll("li.item").length).toBe(2);
+    expect(w.text()).toContain("Seluruh surah");
+    expect(w.text()).toContain("Ayat 7");
+    expect(w.find("li a").attributes("href")).toMatch(/\/surah\/(18|1)/);
+    const chip = w.findAll(".chip").find((c) => c.text().startsWith("Favorit"));
+    await chip.trigger("click");
+    expect(w.findAll("li.item").length).toBe(1);
+    await w
+      .findAll(".folder-head .btn")
+      .find((b) => b.text() === "Ganti nama")
+      .trigger("click");
+    await w.find("#ganti-nama").setValue("Pilihan");
+    await w.find(".rename").trigger("submit");
+    expect(api.state.folders[0].name).toBe("Pilihan");
+    await w
+      .findAll(".folder-head .btn")
+      .find((b) => b.text() === "Hapus folder")
+      .trigger("click");
+    expect(w.text()).toContain("tidak ikut terhapus");
+    await w.find(".btn.danger").trigger("click");
+    expect(api.state.folders.length).toBe(0);
+    expect(api.state.items.length).toBe(2); // isi folder tetap ada
+    expect(w.findAll("li.item").length).toBe(2);
+    w.unmount();
+  });
+  it("SurahDetail: ikon bookmark pada ayat dan tombol Simpan surah membuka sheet", async () => {
+    localStorage.clear();
+    const { useBookmarks } = await import("../src/composables/useBookmarks.js");
+    const api = useBookmarks();
+    api.state.folders.splice(0);
+    api.state.items.splice(0);
+    const { w } = await mountSurah();
+    await w
+      .findAll(".hero-actions .btn")
+      .find((b) => b.text().includes("Simpan surah"))
+      .trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain("Simpan surah");
+    document.body
+      .querySelector(".row input")
+      .dispatchEvent(new Event("change"));
+    await nextTick();
+    document.body.querySelector(".btn.done").click();
+    await flushPromises();
+    expect(w.text()).toContain("Surah tersimpan");
+    const bm = w
+      .findAll("article.ayah")[1]
+      .find('[aria-label="Simpan ayat ke bookmark"]');
+    await bm.trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain("QS. Al-Fatihah: 2");
+    w.unmount();
   });
 });

@@ -10,6 +10,8 @@ const PATHS = {
   minus: ["M5 12h14"],
   bell: ["M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "M10.3 21a1.94 1.94 0 0 0 3.4 0"],
   check: ["m5 13 4 4L19 7"],
+  plus: ["M12 5v14", "M5 12h14"],
+  bookmark: ["M6 3h12v18l-6-4-6 4z"],
   undo: ["M3 7v6h6", "M3.5 13a9 9 0 1 0 2.6-6.4L3 10"],
 };
 defineProps({ name: { type: String, required: true } });

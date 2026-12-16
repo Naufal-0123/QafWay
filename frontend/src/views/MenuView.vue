@@ -7,6 +7,8 @@ const menuItems = [
     icon: ['M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z', 'M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z'] },
   { title: 'Hadits', desc: 'Arbain Nawawi dan hadits populer', path: '/hadits',
     icon: ['M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z', 'M14 3v6h6', 'M8 13h8', 'M8 17h6'] },
+  { title: 'Bookmark', desc: 'Ayat dan surah tersimpan, per folder', path: '/bookmark',
+    icon: ['M6 3h12v18l-6-4-6 4z'] },
   { title: 'Pengingat', desc: 'Notifikasi sholat, puasa, dan tilawah', path: '/pengingat',
     icon: ['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'] },
   { title: 'Tracker Tilawah', desc: 'Target dan progres khatam', path: '/tilawah',

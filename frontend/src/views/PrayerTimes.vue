@@ -9,7 +9,7 @@ import { findNextPrayer, findJustStarted } from '../utils/prayer'
 import PrayerReminderToggle from '../components/PrayerReminderToggle.vue'
 import { getPosition, reverseGeocode, findProvince, findCity } from '../api/geo'
 import { saveScheduleCache } from '../composables/usePrayerReminder'
-
+ 
 const STORAGE_KEY = 'qafway:prayer-location'
 
 const TIMES = [
